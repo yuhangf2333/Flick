@@ -912,26 +912,22 @@ func TestCustomSwipes(t *testing.T) {
 	}
 }
 
-// 专题: every pack has the cards its title promises, conjugations have a
-// form for each person, and adding a topic makes a deck once, which the
-// button then studies.
+// 专题: the verb pack has a form for each person of every card, and
+// adding it makes a deck once, which the button then studies.
 func TestTopics(t *testing.T) {
 	for _, tp := range topics {
 		cards := tp.cards()
 		if len(cards) == 0 {
 			t.Errorf("%s has no cards", tp.id)
 		}
-		if n := fmt.Sprint(len(cards)); strings.ContainsAny(tp.title, "0123456789") && !strings.Contains(tp.title, n) {
-			t.Errorf("%s: title %q, %d cards", tp.id, tp.title, len(cards))
-		}
 		seen := map[string]bool{}
 		for _, c := range cards {
-			if seen[c.front] {
-				t.Errorf("%s: %q twice", tp.id, c.front)
+			if seen[c.key()] {
+				t.Errorf("%s: %q twice", tp.id, c.key())
 			}
-			seen[c.front] = true
-			if tp.kind == "动词变位" && len(c.forms) != 4 {
-				t.Errorf("%s: %q has %d forms", tp.id, c.front, len(c.forms))
+			seen[c.key()] = true
+			if len(c.forms) != 4 {
+				t.Errorf("%s: %q has %d forms", tp.id, c.key(), len(c.forms))
 			}
 		}
 	}
@@ -943,24 +939,22 @@ func TestTopics(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !tt.HasText("食物 50 词") || !tt.HasText("葡语 · 现在时变位") {
-		t.Fatalf("专题 shows %q", tt.Texts())
-	}
-	if err := tt.Click("食物 50 词"); err != nil {
-		t.Fatal(err)
+	if err := tt.Click("常见动词变位"); err != nil {
+		t.Fatalf("%v: 专题 shows %q", err, tt.Texts())
 	}
 	tt.Advance(time.Second)
-	if a.nav.Path() != "/topic/en-food" || !tt.HasText("包含的词") {
+	if a.nav.Path() != "/topic/pt-verbs" || !tt.HasText("ser") {
 		t.Fatalf("topic page: path %q, texts %q", a.nav.Path(), tt.Texts())
 	}
+	n := len(topics[0].cards())
 	decks := len(a.lib.Decks)
-	if err := tt.Click("加入并开始刷"); err != nil {
+	if err := tt.Click("开始"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
 	d, ok := a.topicDeck(topics[0])
-	if !ok || len(a.lib.Decks) != decks+1 || a.totals[d.ID] != 50 {
-		t.Fatalf("added: %v, decks %d → %d, cards %d", ok, decks, len(a.lib.Decks), a.totals[d.ID])
+	if !ok || len(a.lib.Decks) != decks+1 || a.totals[d.ID] != n {
+		t.Fatalf("added: %v, decks %d → %d, cards %d of %d", ok, decks, len(a.lib.Decks), a.totals[d.ID], n)
 	}
 	if a.nav.Path() != "/study" || a.card == nil || a.card.Card.DeckID != d.ID {
 		t.Fatalf("not studying the topic: path %q", a.nav.Path())
@@ -968,11 +962,8 @@ func TestTopics(t *testing.T) {
 	a.back()
 	tt.Advance(time.Second)
 	a.addTopic(topics[0]) // again: studies the same deck
-	if len(a.lib.Decks) != decks+1 || len(a.lib.Search(library.Query{Deck: &d})) != 50 {
+	if len(a.lib.Decks) != decks+1 || len(a.lib.Search(library.Query{Deck: &d})) != n {
 		t.Fatalf("adding again made decks %d, cards %d", len(a.lib.Decks), len(a.lib.Search(library.Query{Deck: &d})))
-	}
-	if e := a.lib.Search(library.Query{Text: "watermelon"}); len(e) != 1 || e[0].Back != "西瓜" {
-		t.Fatalf("searching a topic's word: %+v", e)
 	}
 }
 

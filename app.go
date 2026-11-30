@@ -115,9 +115,7 @@ type app struct {
 	// wordKey what chose its rows last.
 	wordList ui.ListState
 	wordKey  wordKey
-	// topicLang is the language the 专题 tab shows; topicList the list of
-	// a topic's page.
-	topicLang topicLang
+	// topicList is the list of a topic's page, topicOpen its topic.
 	topicList ui.ListState
 	topicOpen string
 
