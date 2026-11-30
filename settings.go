@@ -169,52 +169,50 @@ func (a *app) cardsPage(c *ui.Context, p palette) {
 	})
 }
 
-var themeNames = []string{"跟随系统", "浅色", "深色"}
-var themeValues = []string{"", "light", "dark"}
-
-func themeIndex(v string) int {
-	for i, x := range themeValues {
-		if x == v {
-			return i
-		}
-	}
-	return 0
+// The three looks, in the order the 外观 card shows them: a sun, a moon,
+// and a circle half sun, half moon for the system's.
+var themes = []struct {
+	name, value string
+	icon        *ui.SVG
+}{
+	{"浅色", "light", lineIcon(`<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.1M12 19.1v2.1M5.5 5.5 7 7M17 17l1.5 1.5M2.8 12h2.1M19.1 12h2.1M5.5 18.5 7 17M17 7l1.5-1.5"/>`)},
+	{"深色", "dark", lineIcon(`<path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/>`)},
+	{"跟随系统", "", lineIcon(`<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>`)},
 }
 
-// themeChoice chooses the colors from three small screens in one card:
-// the one chosen ringed in green, a round mark under each.
+// themeChoice chooses the colours from a sun, a moon and the system's
+// mark, side by side in one card: the one chosen fills in.
 func (a *app) themeChoice(c *ui.Context, p palette) {
-	sel := themeIndex(a.lib.Setting(settingTheme))
-	card(c.Key("themes"), p).Padding(16, 10, 14, 10).Children(func() {
-		ui.Row(c).Gap(4).Children(func() {
-			for i, name := range themeNames {
-				on := i == sel
-				b := ui.ButtonBase(c.Key("theme"+name)).Grow(1).Basis(0).Padding(6, 0, 8, 0).Radius(16).Label(name)
-				respond(b, ui.Transparent, p.hover, 0.97)
+	sel := a.lib.Setting(settingTheme)
+	card(c.Key("themes"), p).Padding(6).Children(func() {
+		ui.Row(c).Gap(6).Children(func() {
+			for _, t := range themes {
+				on := t.value == sel
+				b := ui.ButtonBase(c.Key("theme-" + t.name)).Grow(1).Basis(0).Height(84).Radius(18).Center().Label(t.name)
+				bg, fg := ui.Transparent, p.subtle
+				if on {
+					bg, fg = p.raised, p.ink
+				}
+				respond(b, bg, pick(on, p.raised, p.hover), 0.96)
+				if on {
+					b.Shadow(0, 2, 8, -2, p.shade)
+				}
+				b.TextColor(b.AnimateColor("fg", fg, fade))
 				b.Children(func() {
-					ui.Column(c).Grow(1).AlignItems(ui.Center).Gap(10).Children(func() {
-						// The ring around the screen chosen fades in.
-						ring := ui.Box(c).Padding(3).Radius(19)
-						ring.Border(2, ring.AnimateColor("ring", pick(on, p.accent, ui.Transparent), fade))
-						ring.Children(func() { themePreview(c, i) })
-						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-							mark := ui.Box(c).Size(17, 17).Radius(8.5).Center()
-							if on {
-								mark.Background(p.accent).TextColor(p.onAccent).Children(func() { ui.Icon(c, iconCheck).Size(10, 10) })
-							} else {
-								mark.Border(1.5, p.muted)
-							}
-							t := ui.Text(c, name).FontSize(13.5)
-							if on {
-								t.FontWeight(600)
-							} else {
-								t.TextColor(p.subtle)
-							}
-						})
+					ui.Column(c).AlignItems(ui.Center).Gap(8).Children(func() {
+						icon := ui.Box(c).Size(28, 28).Center()
+						icon.Children(func() { ui.Icon(c, t.icon).Size(26, 26) })
+						if on {
+							icon.TextColor(p.accent)
+						}
+						t := ui.Text(c, t.name).FontSize(13.5)
+						if on {
+							t.FontWeight(600)
+						}
 					})
 				})
 				if b.Clicked() && !on {
-					if err := a.lib.SetSetting(settingTheme, themeValues[i]); err != nil {
+					if err := a.lib.SetSetting(settingTheme, t.value); err != nil {
 						a.status = "保存设置失败：" + err.Error()
 					}
 					applyThemeSetting(a.lib)
@@ -229,62 +227,6 @@ func pick(on bool, yes, no ui.Color) ui.Color {
 		return yes
 	}
 	return no
-}
-
-// screenColors are a theme's colours as the previews draw them: the page,
-// a card, the text and the green.
-type screenColors struct{ bg, card, ink, accent ui.Color }
-
-var (
-	lightScreen = screenColors{ui.Hex("#ffffff"), ui.Hex("#f2f2f2"), ui.Hex("#111111"), ui.Hex("#179838")}
-	darkScreen  = screenColors{ui.Hex("#111113"), ui.Hex("#26262a"), ui.Hex("#f3f3f5"), ui.Hex("#34b864")}
-)
-
-const previewW, previewH = 70, 116
-
-// themePreview is a tiny screen of the app in a theme's colours: a title,
-// a word card with its progress, and the tab bar; the system's is light on
-// the left and dark on the right, as one screen.
-func themePreview(c *ui.Context, i int) {
-	frame := ui.Box(c).Size(previewW, previewH).Radius(14).Clip().Border(1, ui.RGBA(0, 0, 0, 0.1))
-	frame.Children(func() {
-		switch i {
-		case 1:
-			miniScreen(c, lightScreen)
-		case 2:
-			miniScreen(c, darkScreen)
-		default:
-			miniScreen(c, darkScreen)
-			ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).Width(previewW / 2).Clip().Children(func() {
-				miniScreen(c, lightScreen)
-			})
-		}
-	})
-}
-
-// miniScreen is the screen drawn in one theme, filling the preview.
-func miniScreen(c *ui.Context, s screenColors) {
-	ui.Column(c).Absolute().Left(0).Top(0).Size(previewW, previewH).Background(s.bg).Padding(12, 8, 8, 8).Gap(4).Children(func() {
-		ui.Box(c).Size(28, 5).Radius(2.5).Background(s.ink)
-		ui.Box(c).Size(17, 3).Radius(1.5).Background(s.ink.Alpha(0.35))
-		ui.Column(c).Height(48).Radius(8).Background(s.card).Margin(6, 0, 0, 0).Padding(0, 7).Justify(ui.Center).Gap(6).Children(func() {
-			ui.Box(c).Size(24, 4).Radius(2).Background(s.ink).AlignSelf(ui.Center)
-			ui.Box(c).Height(3).Radius(1.5).Background(s.ink.Alpha(0.12)).Children(func() {
-				ui.Box(c).Height(3).WidthPercent(60).Radius(1.5).Background(s.accent)
-			})
-		})
-		ui.Box(c).Grow(1)
-		ui.Row(c).Justify(ui.SpaceBetween).Padding(0, 4).Children(func() {
-			for k := range 4 {
-				dot := ui.Box(c.Key(k)).Size(6, 6).Radius(3)
-				if k == 0 {
-					dot.Background(s.ink)
-				} else {
-					dot.Background(s.ink.Alpha(0.25))
-				}
-			}
-		})
-	})
 }
 
 func (a *app) decksPage(c *ui.Context, p palette) {
