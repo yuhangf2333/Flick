@@ -30,6 +30,7 @@ const (
 const (
 	tabStudy = iota
 	tabWords
+	tabTopics
 	tabStats
 	tabSettings
 )
@@ -107,10 +108,17 @@ type app struct {
 	query string
 	found *search
 	// details are the card pages\' cards, read once.
-	details   map[int64]library.Detail
-	filter    library.Filter
-	wordDeck  int64
-	wordLimit int
+	details  map[int64]library.Detail
+	filter   library.Filter
+	wordDeck int64
+	// wordList is the 词库 tab's list, which builds only the rows in view;
+	// wordKey what chose its rows last.
+	wordList ui.ListState
+	wordKey  wordKey
+	// topicLang is the language the 专题 tab shows; topicList the list of
+	// a topic's page.
+	topicLang topicLang
+	topicList ui.ListState
 
 	// dotHover is the day of the month the streak's dots are pointed at,
 	// barHover one past the time chart's column pointed at; 0 for none.
@@ -161,7 +169,6 @@ func newApp() *app {
 		timeRange: rangeMonth,
 		nav:       ui.NewRouter("/"),
 		filter:    library.AllCards,
-		wordLimit: wordPage,
 		sounds:    map[string]*audio.Sound{},
 	}
 }
@@ -197,6 +204,7 @@ func (a *app) refresh() {
 	a.changed()
 	a.days = a.lib.Days(nil, now, 31)
 	a.hours = a.lib.Hours(nil, now)
+	a.warmSearch()
 }
 
 // Importing

@@ -192,11 +192,18 @@ func (a *app) cardView(c *ui.Context, p palette) {
 	card.Shadow(0, 14*lift, 34*lift, -8, p.shade.Alpha(lift))
 	// While it is swiped, the card's whole edge takes the colour of the
 	// answer it gives, stronger and thicker as it goes.
+	// The edge is painted over the card rather than set as its border: a
+	// border that thickens would lay the card's words out again in every
+	// frame of the drag.
+	edge, edgeW := ui.Transparent, float32(0)
 	switch {
 	case r != 0:
-		card.Border(2+2.5*along, p.rating(r).Alpha(0.35+0.65*along))
+		edge, edgeW = p.rating(r).Alpha(0.35+0.65*along), 2+2.5*along
 	case p.dark:
-		card.Border(1, p.line)
+		edge, edgeW = p.line, 1
+	}
+	if edgeW > 0 {
+		card.DrawOver(func(pt *ui.Painter, box ui.Rect) { pt.Stroke(box, edge, 28, edgeW) })
 	}
 	// What the card holds is centered in it. It doesn't scroll, so that
 	// every drag up or down answers, on a phone too: pictures shrink to

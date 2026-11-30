@@ -911,3 +911,95 @@ func TestCustomSwipes(t *testing.T) {
 		t.Fatalf("back to the preset: %v, texts %q", a.ways(), tt.Texts())
 	}
 }
+
+// 专题: every pack has the cards its title promises, conjugations have a
+// form for each person, and adding a topic makes a deck once, which the
+// button then studies.
+func TestTopics(t *testing.T) {
+	for _, tp := range topics {
+		cards := tp.cards()
+		if len(cards) == 0 {
+			t.Errorf("%s has no cards", tp.id)
+		}
+		if n := fmt.Sprint(len(cards)); strings.ContainsAny(tp.title, "0123456789") && !strings.Contains(tp.title, n) {
+			t.Errorf("%s: title %q, %d cards", tp.id, tp.title, len(cards))
+		}
+		seen := map[string]bool{}
+		for _, c := range cards {
+			if seen[c.front] {
+				t.Errorf("%s: %q twice", tp.id, c.front)
+			}
+			seen[c.front] = true
+			if tp.kind == "动词变位" && len(c.forms) != 4 {
+				t.Errorf("%s: %q has %d forms", tp.id, c.front, len(c.forms))
+			}
+		}
+	}
+
+	a := sampleApp(t, "internal/anki/testdata/sample.apkg")
+	a.lib.SetSetting(guideSeen, "1")
+	tt := ui.NewTester(a.view, 420, 800)
+	if err := tt.Click("专题页"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("食物 50 词") || !tt.HasText("葡语 · 现在时变位") {
+		t.Fatalf("专题 shows %q", tt.Texts())
+	}
+	if err := tt.Click("食物 50 词"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if a.nav.Path() != "/topic/en-food" || !tt.HasText("包含的词") {
+		t.Fatalf("topic page: path %q, texts %q", a.nav.Path(), tt.Texts())
+	}
+	decks := len(a.lib.Decks)
+	if err := tt.Click("加入并开始刷"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	d, ok := a.topicDeck(topics[0])
+	if !ok || len(a.lib.Decks) != decks+1 || a.totals[d.ID] != 50 {
+		t.Fatalf("added: %v, decks %d → %d, cards %d", ok, decks, len(a.lib.Decks), a.totals[d.ID])
+	}
+	if a.nav.Path() != "/study" || a.card == nil || a.card.Card.DeckID != d.ID {
+		t.Fatalf("not studying the topic: path %q", a.nav.Path())
+	}
+	a.back()
+	tt.Advance(time.Second)
+	a.addTopic(topics[0]) // again: studies the same deck
+	if len(a.lib.Decks) != decks+1 || len(a.lib.Search(library.Query{Deck: &d})) != 50 {
+		t.Fatalf("adding again made decks %d, cards %d", len(a.lib.Decks), len(a.lib.Search(library.Query{Deck: &d})))
+	}
+	if e := a.lib.Search(library.Query{Text: "watermelon"}); len(e) != 1 || e[0].Back != "西瓜" {
+		t.Fatalf("searching a topic's word: %+v", e)
+	}
+}
+
+// The 词库 list builds only the rows in view, so that scrolling a deck of
+// thousands of words costs what a screen of them does; the search box
+// stays on top as it scrolls.
+func TestWordListBuildsVisibleRows(t *testing.T) {
+	a := sampleApp(t, "internal/anki/testdata/sample.apkg")
+	tt := ui.NewTester(a.view, 420, 800)
+	if err := tt.Click("词库页"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("word000") || tt.HasText("word200") || !hasPrefix(tt, "308 个") {
+		t.Fatalf("words tab shows %q", tt.Texts())
+	}
+	tt.Scroll(210, 600, 0, 4000)
+	tt.Advance(time.Second)
+	if tt.HasText("word000") {
+		t.Fatalf("scrolled list still shows its first row")
+	}
+	if err := tt.Click("搜索单词"); err != nil {
+		t.Fatalf("search box scrolled away: %v", err)
+	}
+	tt.Type("word299")
+	tt.Advance(time.Second)
+	if !tt.HasText("word299") || !hasPrefix(tt, "1 个") {
+		t.Fatalf("searching after scrolling shows %q", tt.Texts())
+	}
+}
