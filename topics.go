@@ -324,6 +324,10 @@ func (a *app) topicTile(c *ui.Context, p palette, t topic) {
 func (a *app) topicPage(c *ui.Context, p palette, id string) {
 	t, ok := topicByID(id)
 	cards := t.cards()
+	if a.topicOpen != id {
+		// Another topic: start at its top, not where the last one was.
+		a.topicOpen, a.topicList = id, ui.ListState{}
+	}
 	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).Padding(16, pagePad, 0, pagePad).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if circle(c.Key("topic-back"), iconBack, "返回", 40, p.fill, p).Clicked() {

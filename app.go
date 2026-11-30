@@ -119,6 +119,7 @@ type app struct {
 	// a topic's page.
 	topicLang topicLang
 	topicList ui.ListState
+	topicOpen string
 
 	// dotHover is the day of the month the streak's dots are pointed at,
 	// barHover one past the time chart's column pointed at; 0 for none.
