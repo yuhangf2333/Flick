@@ -83,6 +83,9 @@ type Library struct {
 
 	searchMu sync.Mutex
 	search   *searchIndex
+
+	// importMu keeps PruneMedia from running while an import copies media.
+	importMu sync.Mutex
 }
 
 // Persistent reports whether the library is saved to disk.

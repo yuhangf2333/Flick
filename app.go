@@ -266,6 +266,10 @@ func (a *app) importFile(path string) {
 				}
 			})
 		})
+		dropPickedCopy(path)
+		if err == nil {
+			lib.PruneMedia() // what the package carried that no card uses
+		}
 		win.Update(func() {
 			a.busy = false
 			if err != nil {
@@ -334,6 +338,7 @@ func (a *app) confirmDelete(d library.Deck) {
 			}
 			delete(a.swipes, d.ID)
 			a.refresh()
+			go a.lib.PruneMedia() // the deck's pictures and sounds
 		})
 	}()
 }
@@ -619,4 +624,53 @@ func (a *app) play(name string) {
 	if s != nil {
 		s.Play()
 	}
+}
+
+// Storage
+//------------------------------------------------------------------
+
+// A phone gives an app no path to another app's file: MyGo copies a
+// package chosen in the system's picker into the cache ("picked/…") for
+// the import to read. Those copies are as large as the decks, so they go
+// once read, and any left from before go as the app starts.
+
+// pickedDir is where the picker's copies are, "" where there is none.
+func pickedDir() string {
+	cache, err := mygo.App.Path(mygo.PathCache)
+	if err != nil || cache == "" {
+		return ""
+	}
+	return filepath.Join(cache, "picked")
+}
+
+// dropPickedCopy removes a package that was imported, if it is the
+// picker's copy, and its folder.
+func dropPickedCopy(path string) {
+	dir := pickedDir()
+	if dir == "" {
+		return
+	}
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return
+	}
+	os.Remove(path)
+	os.Remove(filepath.Dir(path)) // only once empty
+}
+
+// cleanStorage removes the picker's copies left by earlier runs and the
+// media no card uses, off the UI thread.
+func cleanStorage(lib *library.Library) {
+	go func() {
+		if dir := pickedDir(); dir != "" {
+			entries, _ := os.ReadDir(dir)
+			for _, e := range entries {
+				// A copy made in the last minutes may be on its way in.
+				if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > 10*time.Minute {
+					os.RemoveAll(filepath.Join(dir, e.Name()))
+				}
+			}
+		}
+		lib.PruneMedia()
+	}()
 }

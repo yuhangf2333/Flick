@@ -32,6 +32,8 @@ func (l *Library) Import(p *anki.Package, source string) (ImportResult, error) {
 // importing goroutine as it goes, with done of total steps; never while
 // holding the library's lock.
 func (l *Library) ImportProgress(p *anki.Package, source string, progress func(done, total int)) (ImportResult, error) {
+	l.importMu.Lock()
+	defer l.importMu.Unlock()
 	var res ImportResult
 	now := time.Now()
 	mediaCount := len(p.Media)
