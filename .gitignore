@@ -1,0 +1,17 @@
+# Build output and caches
+/build/
+/.mygo/dev/
+**/build/
+**/.gradle/
+**/.kotlin/
+*.exe
+*.syso
+*.apk
+*.aab
+*.test
+*.log
+
+# Machine-specific
+local.properties
+.idea/
+.vscode/

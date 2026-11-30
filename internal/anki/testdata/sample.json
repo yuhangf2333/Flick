@@ -1,0 +1,50 @@
+{
+  "decks": [
+    "日语",
+    "英语",
+    "英语::四级"
+  ],
+  "notes": 306,
+  "cards": 308,
+  "media": [
+    "apple.mp3",
+    "apple.png"
+  ],
+  "apple": {
+    "card_id": 1794947211978,
+    "ivl": 3,
+    "due_days_from_today": 3,
+    "question": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>apple",
+    "answer": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>apple\n\n<hr id=answer>\n\n苹果<br><b>n.</b> 一种水果 <img src=\"apple.png\">[anki:play:a:0]"
+  },
+  "rendered": {
+    "Basic|apple|0": {
+      "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>apple",
+      "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>apple\n\n<hr id=answer>\n\n苹果<br><b>n.</b> 一种水果 <img src=\"apple.png\">[anki:play:a:0]"
+    },
+    "Basic (and reversed card)|ephemeral|0": {
+      "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>ephemeral",
+      "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>ephemeral\n\n<hr id=answer>\n\n短暂的"
+    },
+    "Basic (and reversed card)|ephemeral|1": {
+      "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>短暂的",
+      "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>短暂的\n\n<hr id=answer>\n\nephemeral"
+    },
+    "Basic (type in the answer)|capital of France|0": {
+      "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>capital of France\n\n[[type:Back]]",
+      "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>capital of France\n\n<hr id=answer>\n\n[[type:Back]]"
+    },
+    "Cloze|The {{c1::quick}} br|0": {
+      "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n.cloze {\n    font-weight: bold;\n    color: blue;\n}\n.nightMode .cloze {\n    color: lightblue;\n}\n</style>The <span class=\"cloze\" data-cloze=\"quick\" data-ordinal=\"1\">[...]</span> brown <span class=\"cloze-inactive\" data-ordinal=\"2\">fox</span> jumps.",
+      "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n.cloze {\n    font-weight: bold;\n    color: blue;\n}\n.nightMode .cloze {\n    color: lightblue;\n}\n</style>The <span class=\"cloze\" data-ordinal=\"1\">quick</span> brown <span class=\"cloze-inactive\" data-ordinal=\"2\">fox</span> jumps.<br>\nextra"
+    },
+    "Cloze|The {{c1::quick}} br|1": {
+      "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n.cloze {\n    font-weight: bold;\n    color: blue;\n}\n.nightMode .cloze {\n    color: lightblue;\n}\n</style>The <span class=\"cloze-inactive\" data-ordinal=\"1\">quick</span> brown <span class=\"cloze\" data-cloze=\"fox\" data-ordinal=\"2\">[animal]</span> jumps.",
+      "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n.cloze {\n    font-weight: bold;\n    color: blue;\n}\n.nightMode .cloze {\n    color: lightblue;\n}\n</style>The <span class=\"cloze-inactive\" data-ordinal=\"1\">quick</span> brown <span class=\"cloze\" data-ordinal=\"2\">fox</span> jumps.<br>\nextra"
+    },
+    "日语单词|食べる|0": {
+      "q": "<style>.card { font-size: 24px; text-align: center; }</style><div class=word>食べる</div>",
+      "a": "<style>.card { font-size: 24px; text-align: center; }</style><div class=word>食べる</div><hr id=answer><ruby><rb>食</rb><rt>た</rt></ruby>べる<br>吃<div class=tags>动词</div><div class=deck>日语</div>"
+    }
+  }
+}
