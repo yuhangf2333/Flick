@@ -43,6 +43,7 @@ func main() {
 			a.status = "读取词库失败：" + err.Error()
 		}
 		a.lib = lib
+		useFSRS(lib)
 		applyThemeSetting(lib)
 		a.refresh()
 		a.win = mygo.NewWindow(mygo.WindowOptions{

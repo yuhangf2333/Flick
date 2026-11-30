@@ -44,10 +44,6 @@ func (a *app) view(c *ui.Context) {
 				if a.screen == screenStudy && !a.busy {
 					a.studyView(c, p)
 				}
-			case r.Match("/settings/memory/{algorithm}"):
-				al, _ := algorithmByID(r.Param("algorithm"))
-				r.Title(al.name)
-				a.algorithmPage(c, p, r.Param("algorithm"))
 			case r.Match("/settings/{section}"):
 				r.Title(sections[r.Param("section")].title)
 				a.settingsPage(c, p, r.Param("section"))

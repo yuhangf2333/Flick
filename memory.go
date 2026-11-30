@@ -42,6 +42,14 @@ func (f forgetting) dueAfter(s, r float64) float64 {
 	return s * (math.Pow(r, 1/f.decay) - 1) / f.factor
 }
 
+// useFSRS sets a library that was set to another algorithm, when the app
+// offered five, back to FSRS-6, the one it offers now.
+func useFSRS(lib *library.Library) {
+	if lib.Setting("algorithm") != "fsrs" {
+		_ = lib.SetSetting("algorithm", "fsrs")
+	}
+}
+
 // retention is the target the library schedules for.
 func (a *app) retention() float64 {
 	v, err := strconv.ParseFloat(a.lib.Setting("desired_retention"), 64)
@@ -52,14 +60,15 @@ func (a *app) retention() float64 {
 }
 
 // fsrsSettings are FSRS's part of the 记忆算法 page: a word's forgetting
-// curve, the fit to the user's reviews and the target retention.
+// curve, what each answer gives, the fit to the user's reviews and the
+// target retention.
 func (a *app) fsrsSettings(c *ui.Context, p palette) {
 	r := a.retention()
 	const stability = 10.0 // a word that has been remembered for a while
 	_, custom := a.lib.CurrentFit()
 	f := forgettingOf(a.lib.Params())
 	due := f.dueAfter(stability, r)
-	card(c.Key("curve"), p).Padding(17, 18, 18, 18).Margin(12, 0, 0, 0).Children(func() {
+	card(c.Key("curve"), p).Padding(17, 18, 18, 18).Margin(14, 0, 0, 0).Children(func() {
 		ui.Row(c).Height(20).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			ui.Text(c, "一个词会怎样被忘掉").FontSize(14).TextColor(p.subtle)
 			model := "FSRS-6"
@@ -77,6 +86,7 @@ func (a *app) fsrsSettings(c *ui.Context, p palette) {
 		forgettingCurve(c, p, f, stability, r, due)
 	})
 
+	a.samples(c, p)
 	a.fitSection(c, p)
 
 	group(c, p, "目标记住率", func() {

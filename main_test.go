@@ -242,7 +242,8 @@ func TestWordsAndCardPage(t *testing.T) {
 }
 
 // 设置 is a directory: 每天的量 opens its page, where + adds new cards; back
-// returns to the directory, which shows the new value. 记忆算法 opens too.
+// returns to the directory, which shows the new value. 记忆算法 opens
+// FSRS-6's page straight away: there is no list of algorithms.
 func TestSettings(t *testing.T) {
 	a := sampleApp(t, "internal/anki/testdata/sample.apkg")
 	tt := ui.NewTester(a.view, 420, 900)
@@ -278,14 +279,10 @@ func TestSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !tt.HasText("使用中") || !tt.HasText("艾宾浩斯") || !tt.HasText("固定间隔") {
-		t.Fatalf("the algorithms: %q", tt.Texts())
+	if tt.HasText("艾宾浩斯") || tt.HasText("SM-2") || tt.HasText("使用中") {
+		t.Fatalf("a list of algorithms: %q", tt.Texts())
 	}
-	if err := tt.Click("FSRS-6"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(time.Second)
-	if a.nav.Path() != "/settings/memory/fsrs" || !tt.HasText("天后再见") || !tt.HasText("复习时还记得的比例") || !hasPrefix(tt, "约为 90% 时的 1.0 倍") {
+	if a.nav.Path() != "/settings/memory" || !tt.HasText("天后再见") || !tt.HasText("复习时还记得的比例") || !hasPrefix(tt, "约为 90% 时的 1.0 倍") {
 		t.Fatalf("memory page shows %q", tt.Texts())
 	}
 }
@@ -620,11 +617,6 @@ func TestScreenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	settle(fp)
-	save(fp, "p15a-algorithms.png")
-	if err := fp.Click("FSRS-6"); err != nil {
-		t.Fatal(err)
-	}
-	settle(fp)
 	if r, ok := fp.Find("按你的记录调整"); ok {
 		fp.Scroll(196, 500, 0, r.Y-130)
 	}
@@ -719,7 +711,7 @@ func TestFitSettings(t *testing.T) {
 	tt := ui.NewTester(a.view, 420, 900)
 	open := func() {
 		t.Helper()
-		a.nav.Push("/settings/memory/fsrs")
+		a.nav.Push("/settings/memory")
 		tt.Advance(time.Second)
 	}
 	open()
@@ -846,49 +838,24 @@ func TestStudyLock(t *testing.T) {
 	}
 }
 
-// 设置 › 记忆算法: FSRS-6 by default; SM-2 shows its intervals, and the
-// easy interval set here is what a new word's 简单 gives; steps typed in
-// Chinese are kept in the canonical form.
+// 设置 › 记忆算法: FSRS-6 alone, what each answer gives with it, and steps
+// typed in Chinese kept in the canonical form. A library set to another
+// algorithm before is set back to FSRS-6 when it opens.
 func TestAlgorithmSettings(t *testing.T) {
 	a := sampleApp(t, "internal/anki/testdata/sample.apkg")
+	a.lib.SetSetting("algorithm", "sm2")
+	useFSRS(a.lib)
+	if got := a.lib.Setting("algorithm"); got != "fsrs" {
+		t.Fatalf("algorithm %q after opening, want fsrs", got)
+	}
 	tt := ui.NewTester(a.view, 420, 1400)
 	a.nav.Push("/settings/memory")
 	tt.Advance(time.Second)
-	if err := tt.Click("FSRS-6"); err != nil {
-		t.Fatal(err)
+	if !tt.HasText("新词") || !tt.HasText("隔 10 天") || !tt.HasText("目标记住率") || !tt.HasText("新词步骤") {
+		t.Fatalf("记忆算法 shows %q", tt.Texts())
 	}
-	tt.Advance(time.Second)
-	if !tt.HasText("新词") || !tt.HasText("隔 10 天") || !tt.HasText("目标记住率") || !tt.HasText("使用中") {
-		t.Fatalf("FSRS page shows %q", tt.Texts())
-	}
-	a.nav.Back()
-	tt.Advance(time.Second)
-	if err := tt.Click("SM-2"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(time.Second)
-	if a.nav.Path() != "/settings/memory/sm2" || a.lib.Setting("algorithm") != "fsrs" {
-		t.Fatalf("opening SM-2: path %q, algorithm %q", a.nav.Path(), a.lib.Setting("algorithm"))
-	}
-	if err := tt.Click("用这个"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(time.Second)
-	if a.lib.Setting("algorithm") != "sm2" || !tt.HasText("简单间隔") || tt.HasText("目标记住率") {
-		t.Fatalf("after choosing SM-2: algorithm %q, texts %q", a.lib.Setting("algorithm"), tt.Texts())
-	}
-	if !tt.HasText("4天") {
-		t.Fatalf("a new word's 简单 should give 4 days: %q", tt.Texts())
-	}
-	for range 3 {
-		if err := tt.Click("增加简单间隔"); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
-	}
-	tt.Advance(time.Second)
-	if a.lib.Setting("easy_interval") != "7" || !tt.HasText("7天") {
-		t.Fatalf("easy interval %q, texts %q", a.lib.Setting("easy_interval"), tt.Texts())
+	if tt.HasText("简单间隔") || tt.HasText("用这个") {
+		t.Fatalf("SM-2's settings on the page: %q", tt.Texts())
 	}
 	// The box sits at the end of the row named 新词步骤.
 	r, ok := tt.Find("新词步骤")

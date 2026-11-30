@@ -45,20 +45,6 @@ var (
 // arrow up, on a gray one.
 var logo = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><rect x="9" y="2" width="15" height="20" rx="5" fill="#d8d8d2" transform="rotate(9 16 12)"/><rect x="4" y="6" width="16" height="21" rx="5" fill="#179838"/><path d="M12 21v-9m-3.6 3.6L12 12l3.6 3.6" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`))
 
-// The two algorithms drawn small: FSRS's forgetting curve, falling and
-// coming back slower each time; SM-2's intervals, each a fixed times the
-// one before.
-var (
-	drawFSRS = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="44" viewBox="0 0 120 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6c6 12 12 18 20 20V6c9 11 20 17 34 19V6c17 7 36 11 58 12"/></svg>`))
-	drawSM2  = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="44" viewBox="0 0 120 44" fill="currentColor"><rect x="6" y="36" width="20" height="6" rx="3"/><rect x="34" y="30" width="20" height="12" rx="3"/><rect x="62" y="20" width="20" height="22" rx="3"/><rect x="90" y="4" width="20" height="38" rx="3"/></svg>`))
-	// 艾宾浩斯: reviews on a time line, further apart each time.
-	drawEbbinghaus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="44" viewBox="0 0 120 44" fill="currentColor"><rect x="4" y="21" width="112" height="2.5" rx="1.25" opacity=".45"/><circle cx="8" cy="22" r="5"/><circle cx="17" cy="22" r="5"/><circle cx="29" cy="22" r="5"/><circle cx="46" cy="22" r="5"/><circle cx="71" cy="22" r="5"/><circle cx="108" cy="22" r="5"/></svg>`))
-	// 莱特纳: a row of boxes, cards moving up one box at a time.
-	drawLeitner = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="44" viewBox="0 0 120 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><rect x="4" y="14" width="18" height="24" rx="4"/><rect x="27" y="14" width="18" height="24" rx="4"/><rect x="50" y="14" width="18" height="24" rx="4" fill="currentColor"/><rect x="73" y="14" width="18" height="24" rx="4"/><rect x="96" y="14" width="18" height="24" rx="4"/><path d="M52 8h14m-4-4 4 4-4 4" stroke-linecap="round"/></svg>`))
-	// 固定间隔: the same gap every time.
-	drawFixed = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="44" viewBox="0 0 120 44" fill="currentColor"><rect x="6" y="18" width="20" height="24" rx="3"/><rect x="34" y="18" width="20" height="24" rx="3"/><rect x="62" y="18" width="20" height="24" rx="3"/><rect x="90" y="18" width="20" height="24" rx="3"/></svg>`))
-)
-
 func boldIcon(paths string) *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">` + paths + `</svg>`))
 }
