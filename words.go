@@ -15,10 +15,6 @@ import (
 // 词库
 //------------------------------------------------------------------
 
-// wordPage is how many words the list shows at first, and adds each time
-// it is asked for more.
-const wordPage = 80
-
 var filters = []struct {
 	f     library.Filter
 	label string
@@ -34,28 +30,45 @@ var filters = []struct {
 // search is the library's answer for the 词库 tab's query, kept until the
 // query or the library changes: the view runs every frame.
 type search struct {
-	q       library.Query
+	text   string
+	filter library.Filter
+	deck   int64
+	// entries are all the cards that match: the list builds only the rows
+	// in view, so there is no need to page them.
 	entries []library.Entry
-	// count is how many cards match in all, of which entries are the
-	// first; starred how many of the deck's are starred.
-	count   int
+	// starred is how many of the deck's cards are starred.
 	starred int
 }
 
+// wordKey is what chose the rows the word list shows.
+type wordKey struct {
+	text   string
+	filter library.Filter
+	deck   int64
+}
+
 func (a *app) results(deck *library.Deck) search {
-	q := library.Query{Deck: deck, Text: strings.TrimSpace(a.query), Filter: a.filter, Limit: a.wordLimit + 1}
-	if s := a.found; s != nil && s.q.Text == q.Text && s.q.Filter == q.Filter && s.q.Limit == q.Limit &&
-		(s.q.Deck == nil) == (deck == nil) && (deck == nil || s.q.Deck.ID == deck.ID) {
+	text := strings.TrimSpace(a.query)
+	var id int64
+	if deck != nil {
+		id = deck.ID
+	}
+	if s := a.found; s != nil && s.text == text && s.filter == a.filter && s.deck == id {
 		return *s
 	}
-	s := search{q: q, entries: a.lib.Search(q)}
-	s.count = len(s.entries)
-	if s.count > a.wordLimit {
-		all := q
-		all.Limit = 0
-		s.count = len(a.lib.Search(all))
+	s := search{text: text, filter: a.filter, deck: id}
+	s.entries = a.lib.Search(library.Query{Deck: deck, Text: text, Filter: a.filter})
+	if a.filter == library.StarredCards && text == "" {
+		s.starred = len(s.entries)
+	} else {
+		s.starred = len(a.lib.Search(library.Query{Deck: deck, Filter: library.StarredCards}))
 	}
-	s.starred = len(a.lib.Search(library.Query{Deck: deck, Filter: library.StarredCards}))
+	if a.wordKey != (wordKey{text, a.filter, id}) {
+		// Another set of rows: start again from the top. The same query
+		// read again, after a card changed, keeps its place.
+		a.wordKey = wordKey{text, a.filter, id}
+		a.wordList.ScrollTo(0, ui.Start)
+	}
 	a.found = &s
 	return s
 }
@@ -67,6 +80,17 @@ func (a *app) changed() {
 	a.starred = nil
 	a.details = map[int64]library.Detail{}
 	a.fitCounted = false
+}
+
+// warmSearch reads the cards' text for search on another goroutine, so
+// that the first letter typed in 词库, or its first showing, does not wait
+// for every card to be drawn.
+func (a *app) warmSearch() {
+	if a.lib == nil {
+		return
+	}
+	lib := a.lib
+	go lib.Search(library.Query{Limit: 1})
 }
 
 func (a *app) wordsView(c *ui.Context, p palette) {
@@ -88,80 +112,83 @@ func (a *app) wordsView(c *ui.Context, p palette) {
 	}
 	res := a.results(deck)
 	shown := res.entries
-	more := len(shown) > a.wordLimit
-	if more {
-		shown = shown[:a.wordLimit]
-	}
 	total := 0
 	for _, d := range a.lib.Decks {
-		if a.topLevel(d) && (deck == nil || d.ID == deck.ID) {
+		if a.topLevel(d) {
 			total += a.totals[d.ID]
 		}
 	}
 	if deck != nil {
 		total = a.totals[deck.ID]
 	}
-	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).Padding(0, pagePad, 32, pagePad).Children(func() {
+	ui.Column(c).Fill().Children(func() {
+		// The title, the search and the chips stay at the top while the
+		// words scroll under them.
+		ui.Column(c).Padding(0, pagePad, 0, pagePad).Shrink(0).Children(func() {
 			a.header(c, p, "词库", fmt.Sprintf("%d 个词 · 收藏 %d", total, res.starred))
 			a.searchBox(c, p)
 			a.filterChips(c, p)
-			label := "全部牌组"
-			if deck != nil {
-				label = leaf(deck.Name)
-			}
-			ui.Row(c).Height(24).AlignItems(ui.Center).Justify(ui.SpaceBetween).Margin(18, 0, 4, 0).Children(func() {
-				n := fmt.Sprintf("%d 个", res.count)
-				ui.Text(c, n).FontSize(13.5).FontWeight(500).TextColor(p.sub).FontFeatures("tnum")
-				if len(a.lib.Decks) > 1 {
-					b := ui.ButtonBase(c.Key("deck-pick")).Height(28).PaddingX(10).Gap(4).Radius(14).AlignItems(ui.Center).
-						TextColor(p.subtle).Label("选择牌组")
-					respond(b, ui.Transparent, p.hover, 0.96)
-					b.Children(func() {
-						ui.Text(c, label).FontSize(13.5).FontWeight(600).SingleLine().MaxWidth(200)
-						ui.Icon(c, iconUpDown).Size(12, 12)
-					})
-					b.PopoverMenuButton(func(m *ui.Menu) {
-						if m.Item("全部牌组").Checked(deck == nil).Chosen() {
-							a.wordDeck, a.wordLimit = 0, wordPage
-						}
-						m.Separator()
-						for _, d := range a.lib.Decks {
-							if m.Item(strings.ReplaceAll(d.Name, "::", " › ")).Checked(deck != nil && d.ID == deck.ID).Chosen() {
-								a.wordDeck, a.wordLimit = d.ID, wordPage
-							}
-						}
-					})
-				}
-			})
-			if len(shown) == 0 {
-				msg := "没有符合的词"
-				if a.query == "" && a.filter == library.StarredCards {
-					msg = "还没有收藏的词：在卡片页或刷词时点 ☆"
-				}
-				ui.Text(c, msg).FontSize(14).TextColor(p.faint).AlignSelf(ui.Center).Margin(40, 0, 0, 0)
-			}
+			a.wordsBar(c, p, deck, len(shown))
 			if a.filter == library.StarredCards && len(shown) > 0 {
 				if primary(c.Key("cram-words"), iconArrow, fmt.Sprintf("过一遍收藏的 %d 个词", len(a.starredIDs())), p).
 					AlignSelf(ui.Start).Margin(4, 0, 8, 0).Clicked() {
 					a.startCram()
 				}
 			}
-			now := time.Now()
-			for i, e := range shown {
-				ui.Column(c.Key(fmt.Sprint("w", e.Card.ID))).Transition(rise(i)).Children(func() {
+		})
+		ui.Box(c).Height(1).Background(p.line).Margin(0, pagePad).Shrink(0)
+		now := time.Now()
+		a.wordList.Key = func(i int) any { return shown[i].Card.ID }
+		ui.List(c.Key("word-list"), &a.wordList, len(shown)).Grow(1).Basis(0).Padding(0, pagePad, 32, pagePad).
+			Children(func() {
+				if len(shown) == 0 {
+					msg := "没有符合的词"
+					if a.query == "" && a.filter == library.StarredCards {
+						msg = "还没有收藏的词：在卡片页或刷词时点 ☆"
+					}
+					ui.Text(c, msg).FontSize(14).TextColor(p.faint).AlignSelf(ui.Center).Margin(40, 0, 0, 0)
+				}
+			}).
+			Rows(func(row ui.ListRow) {
+				i := row.Index
+				ui.Column(row.Context).Children(func() {
 					if i > 0 {
 						ui.Box(c).Height(1).Background(p.line)
 					}
-					a.wordRow(c, e, now, p)
+					a.wordRow(c, shown[i], now, p)
 				})
-			}
-			if more {
-				if soft(c.Key("more-words"), nil, "再显示一些", "", p).AlignSelf(ui.Center).Margin(16, 0, 0, 0).Clicked() {
-					a.wordLimit += wordPage
+			})
+	})
+}
+
+// wordsBar is how many words match, and the deck they are chosen from.
+func (a *app) wordsBar(c *ui.Context, p palette, deck *library.Deck, n int) {
+	label := "全部牌组"
+	if deck != nil {
+		label = leaf(deck.Name)
+	}
+	ui.Row(c).Height(24).AlignItems(ui.Center).Justify(ui.SpaceBetween).Margin(18, 0, 4, 0).Children(func() {
+		ui.Text(c, fmt.Sprintf("%d 个", n)).FontSize(13.5).FontWeight(500).TextColor(p.sub).FontFeatures("tnum")
+		if len(a.lib.Decks) > 1 {
+			b := ui.ButtonBase(c.Key("deck-pick")).Height(28).PaddingX(10).Gap(4).Radius(14).AlignItems(ui.Center).
+				TextColor(p.subtle).Label("选择牌组")
+			respond(b, ui.Transparent, p.hover, 0.96)
+			b.Children(func() {
+				ui.Text(c, label).FontSize(13.5).FontWeight(600).SingleLine().MaxWidth(200)
+				ui.Icon(c, iconUpDown).Size(12, 12)
+			})
+			b.PopoverMenuButton(func(m *ui.Menu) {
+				if m.Item("全部牌组").Checked(deck == nil).Chosen() {
+					a.wordDeck = 0
 				}
-			}
-		})
+				m.Separator()
+				for _, d := range a.lib.Decks {
+					if m.Item(strings.ReplaceAll(d.Name, "::", " › ")).Checked(deck != nil && d.ID == deck.ID).Chosen() {
+						a.wordDeck = d.ID
+					}
+				}
+			})
+		}
 	})
 }
 
@@ -170,17 +197,14 @@ func (a *app) searchBox(c *ui.Context, p palette) {
 	ui.Row(c).Height(42).Radius(999).Background(p.fill).Padding(0, 8, 0, 15).Gap(9).AlignItems(ui.Center).Margin(16, 0, 0, 0).
 		Role(ui.RoleSearch).Children(func() {
 		ui.Row(c).TextColor(p.sub).Children(func() { ui.Icon(c, iconSearch).Size(17, 17) })
-		in := ui.TextInputBase(c.Key("query"), &a.query).Placeholder("搜索单词或释义").Label("搜索单词").Search().
+		ui.TextInputBase(c.Key("query"), &a.query).Placeholder("搜索单词或释义").Label("搜索单词").Search().
 			FontSize(15).Grow(1).Basis(0)
-		if in.Changed() {
-			a.wordLimit = wordPage
-		}
 		if a.query != "" {
 			x := ui.ButtonBase(c.Key("clear")).Size(28, 28).Radius(14).Center().TextColor(p.sub).Label("清空")
 			respond(x, ui.Transparent, p.hover, 0.9)
 			x.Children(func() { ui.Icon(c, iconClose).Size(15, 15) })
 			if x.Clicked() {
-				a.query, a.wordLimit = "", wordPage
+				a.query = ""
 			}
 		}
 	})
@@ -202,7 +226,7 @@ func (a *app) filterChips(c *ui.Context, p palette) {
 				}
 				b.Children(func() { ui.Text(c, f.label).FontSize(13.5).FontWeight(500).SingleLine() })
 				if b.Clicked() && a.filter != f.f {
-					a.filter, a.wordLimit = f.f, wordPage
+					a.filter = f.f
 					mygo.Haptics.Selection()
 				}
 			}
@@ -219,11 +243,14 @@ func (a *app) wordRow(c *ui.Context, e library.Entry, now time.Time, p palette) 
 	}
 	row := ui.ButtonBase(c.Key(e.Card.ID)).Padding(12, 12, 12, 12).Margin(0, -12).Radius(14).Gap(12).
 		AlignItems(ui.Center).FocusRing(false).Label(front)
-	bg := ui.Transparent
-	if row.Hovered() {
-		bg = p.hover
-	}
-	row.Background(row.AnimateColor("bg", bg, fade))
+	// The hover is painted, not built: the pointer going over the rows
+	// then costs a repaint, not a new pass over the view.
+	hover := p.hover
+	row.Draw(func(pt *ui.Painter, r ui.Rect) {
+		if row.Hovered() {
+			pt.Fill(r, hover, 14)
+		}
+	})
 	row.Children(func() {
 		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
