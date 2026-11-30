@@ -12,7 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"douyin_word/internal/library"
+	"flick/internal/library"
 )
 
 func sampleApp(t *testing.T, pkg string) *app {

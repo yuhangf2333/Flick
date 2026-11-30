@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"douyin_word/internal/anki"
+	"flick/internal/anki"
 )
 
 func searchNotetype() anki.Notetype {

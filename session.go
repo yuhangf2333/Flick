@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"douyin_word/internal/library"
+	"flick/internal/library"
 )
 
 // A session is one round of studying: what was answered, and how long it

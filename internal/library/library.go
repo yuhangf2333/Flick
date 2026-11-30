@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"douyin_word/internal/anki"
-	"douyin_word/internal/cardview"
+	"flick/internal/anki"
+	"flick/internal/cardview"
 )
 
 // State is where a card is in its learning.

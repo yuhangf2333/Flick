@@ -1,4 +1,4 @@
-// 刷词: Anki's decks, studied by swiping as on Douyin.
+// Flick (刷词): Anki's decks, studied by swiping as on Douyin.
 //
 //	go tool mygo dev            # the desktop app, with live reload
 //	go tool mygo dev -web       # in a browser
@@ -7,11 +7,14 @@ package main
 
 import (
 	"log"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"douyin_word/internal/library"
+	"flick/internal/library"
 )
 
 func main() {
@@ -36,6 +39,7 @@ func main() {
 		if err != nil || !writable(dir) {
 			dir = "" // browsers: the library stays in memory
 		}
+		moveOldData(dir)
 		lib, err := library.Open(dir)
 		if err != nil {
 			log.Printf("opening the library: %v", err)
@@ -47,7 +51,7 @@ func main() {
 		applyThemeSetting(lib)
 		a.refresh()
 		a.win = mygo.NewWindow(mygo.WindowOptions{
-			Title:     "刷词",
+			Title:     "Flick",
 			Width:     420,
 			Height:    760,
 			MinWidth:  320,
@@ -63,4 +67,39 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// moveOldData brings the library over from the folder the app kept it in
+// while it was named douyin_word, on the first start as Flick. Only
+// computers name that folder after the app; phones keep the data in the
+// app's own folder, which the name does not change.
+func moveOldData(dir string) {
+	if dir == "" || filepath.Base(dir) != mygo.App.Name() {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(dir, "library.json")); err == nil {
+		return
+	}
+	rest, ok := strings.CutPrefix(filepath.Base(dir), "Flick") // "" or " Dev"
+	if !ok {
+		return
+	}
+	old := filepath.Join(filepath.Dir(dir), "douyin_word"+rest)
+	if _, err := os.Stat(filepath.Join(old, "library.json")); err != nil {
+		return
+	}
+	entries, err := os.ReadDir(old)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		to := filepath.Join(dir, e.Name())
+		if _, err := os.Lstat(to); err == nil {
+			continue
+		}
+		if err := os.Rename(filepath.Join(old, e.Name()), to); err != nil {
+			log.Printf("moving %s to %s: %v", e.Name(), dir, err)
+		}
+	}
+	os.Remove(old) // only once it is empty
 }

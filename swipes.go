@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
-	"douyin_word/internal/library"
+	"flick/internal/library"
 )
 
 // Swipe directions

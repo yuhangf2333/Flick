@@ -24,7 +24,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 	"golang.org/x/text/unicode/norm"
 
-	"douyin_word/internal/sqlitefile"
+	"flick/internal/sqlitefile"
 )
 
 // Package versions, as Anki's PackageMetadata.Version.

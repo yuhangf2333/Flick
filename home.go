@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
-	"douyin_word/internal/library"
+	"flick/internal/library"
 )
 
 // Home
@@ -428,7 +428,7 @@ func (a *app) welcome(c *ui.Context, p palette) {
 		ui.Text(c, "从一个 Anki 牌组开始").FontSize(22).FontWeight(700).LetterSpacing(-0.3)
 		hint := "在 Anki 里导出 .apkg，拖进窗口，或点下面选择。"
 		if runtime.GOOS == "android" || runtime.GOOS == "ios" {
-			hint = "在 Anki 里导出 .apkg，再点下面选择，或在别的应用里用“刷词”打开它。"
+			hint = "在 Anki 里导出 .apkg，再点下面选择，或在别的应用里用“Flick”打开它。"
 		}
 		ui.Text(c, hint).FontSize(13.5).TextColor(p.sub).
 			TextAlign(ui.Center).LineHeight(1.45).Wrap().MaxWidth(300)

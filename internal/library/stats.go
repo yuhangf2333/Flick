@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"douyin_word/internal/cardview"
+	"flick/internal/cardview"
 	"golang.org/x/text/unicode/norm"
 )
 

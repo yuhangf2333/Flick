@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin_word/internal/anki"
+	"flick/internal/anki"
 )
 
 func BenchmarkAnswer20000(b *testing.B) {

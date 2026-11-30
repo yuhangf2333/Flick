@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"douyin_word/internal/sqlitefile"
+	"flick/internal/sqlitefile"
 )
 
 // Collection is what an Anki collection holds that a reviewer needs: its

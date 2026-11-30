@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"douyin_word/internal/library"
+	"flick/internal/library"
 )
 
 // The app is one window on every platform: on a phone the tabs along the
@@ -55,7 +55,7 @@ func (a *app) view(c *ui.Context) {
 				id, _ := strconv.ParseInt(r.Param("id"), 10, 64)
 				a.cardPage(c, p, id)
 			default:
-				r.Title("刷词")
+				r.Title("Flick")
 				a.tabsView(c, p)
 			}
 		})

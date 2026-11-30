@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"douyin_word/internal/library"
+	"flick/internal/library"
 )
 
 // 设置 › 记忆算法 › 按你的记录调整

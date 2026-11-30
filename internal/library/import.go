@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"douyin_word/internal/anki"
+	"flick/internal/anki"
 )
 
 // ImportResult says what an import changed.

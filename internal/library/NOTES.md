@@ -1,4 +1,4 @@
-# 刷词 Go study backend
+# Flick Go study backend
 
 ## Storage
 

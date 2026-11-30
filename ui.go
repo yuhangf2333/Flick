@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"douyin_word/internal/cardview"
-	"douyin_word/internal/library"
+	"flick/internal/cardview"
+	"flick/internal/library"
 )
 
 // The views are MyGo's widgets in the palette of style.go, laid out as

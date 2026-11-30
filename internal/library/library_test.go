@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"douyin_word/internal/anki"
-	"douyin_word/internal/cardview"
+	"flick/internal/anki"
+	"flick/internal/cardview"
 )
 
 func importSample(t *testing.T, l *Library, file string) ImportResult {

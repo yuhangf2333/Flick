@@ -1,4 +1,4 @@
-module douyin_word
+module flick
 
 go 1.27.3
 

@@ -14,9 +14,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
-	"douyin_word/internal/anki"
-	"douyin_word/internal/cardview"
-	"douyin_word/internal/library"
+	"flick/internal/anki"
+	"flick/internal/cardview"
+	"flick/internal/library"
 )
 
 type screen int

@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"douyin_word/internal/anki"
+	"flick/internal/anki"
 )
 
 // Rating is the answer to a card, as Anki's four buttons. In the app:

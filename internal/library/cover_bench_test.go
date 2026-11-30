@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin_word/internal/anki"
+	"flick/internal/anki"
 )
 
 func BenchmarkCover10000(b *testing.B) {

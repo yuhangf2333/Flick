@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
-	"douyin_word/internal/library"
+	"flick/internal/library"
 )
 
 // 设置
@@ -29,7 +29,7 @@ var sections = map[string]settingsSection{
 	"swipes": {"swipes", "滑动方向", lineIcon(`<path d="M12 4.5v15M4.5 12h15M9.5 7 12 4.5 14.5 7M9.5 17l2.5 2.5 2.5-2.5M7 9.5 4.5 12 7 14.5M17 9.5l2.5 2.5-2.5 2.5"/>`)},
 	"cards":  {"cards", "卡片与声音", iconSound},
 	"decks":  {"decks", "牌组", lineIcon(`<rect x="4" y="8.5" width="16" height="11" rx="2.5"/><path d="M6.5 5h11"/>`)},
-	"about":  {"about", "关于刷词", lineIcon(`<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>`)},
+	"about":  {"about", "关于 Flick", lineIcon(`<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>`)},
 }
 
 var iconChevron = lineIcon(`<path d="m9.5 6 6 6-6 6"/>`)
@@ -38,7 +38,7 @@ var iconChevron = lineIcon(`<path d="m9.5 6 6 6-6 6"/>`)
 func (a *app) settingsView(c *ui.Context, p palette) {
 	ui.Scroll(c).Fill().Children(func() {
 		ui.Column(c).Padding(0, pagePad, 32, pagePad).Children(func() {
-			a.plainHeader(c, p, "设置", "刷词 0.1.0")
+			a.plainHeader(c, p, "设置", "Flick 0.1.0")
 			a.notices(c, p)
 
 			directory(c, p, "学习", func() {
@@ -266,7 +266,7 @@ func (a *app) decksPage(c *ui.Context, p palette) {
 func (a *app) aboutPage(c *ui.Context, p palette) {
 	ui.Column(c).AlignItems(ui.Center).Gap(6).Margin(18, 0, 6, 0).Children(func() {
 		ui.Image(c, logo).Size(76, 76)
-		ui.Text(c, "刷词").FontSize(22).FontWeight(700).Margin(8, 0, 0, 0)
+		ui.Text(c, "Flick").FontSize(22).FontWeight(700).Margin(8, 0, 0, 0)
 		ui.Text(c, "版本 0.1.0").FontSize(13).TextColor(p.sub)
 	})
 	group(c, p, "用到了", func() {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin_word/internal/cardview"
+	"flick/internal/cardview"
 )
 
 const studyFixture = "../anki/testdata/sample.apkg"

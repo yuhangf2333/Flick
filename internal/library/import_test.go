@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"douyin_word/internal/anki"
+	"flick/internal/anki"
 )
 
 type importLockProbe struct {

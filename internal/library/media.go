@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"douyin_word/internal/anki"
+	"flick/internal/anki"
 )
 
 // MediaStore holds the media files cards refer to, by name. Its methods

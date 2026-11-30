@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"douyin_word/internal/anki"
-	"douyin_word/internal/library"
+	"flick/internal/anki"
+	"flick/internal/library"
 )
 
 // 专题
