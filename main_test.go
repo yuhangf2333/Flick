@@ -23,11 +23,9 @@ func sampleApp(t *testing.T, pkg string) *app {
 		t.Fatal(err)
 	}
 	a.lib = lib
-	res, err := importPackage(lib, pkg, nil)
-	if err != nil {
+	if _, err := importPackage(lib, pkg, nil); err != nil {
 		t.Fatal(err)
 	}
-	a.status = describeImport(filepath.Base(pkg), res)
 	a.refresh()
 	// The tour of the header's buttons has its own test.
 	if t.Name() != "TestStudy" {

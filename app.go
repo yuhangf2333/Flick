@@ -265,7 +265,7 @@ func (a *app) importFile(path string) {
 	}
 	ext := strings.ToLower(filepath.Ext(path))
 	if ext != ".apkg" && ext != ".colpkg" {
-		a.status = filepath.Base(path) + " 不是 Anki 牌组（.apkg / .colpkg）"
+		a.tell(mygo.MessageWarning, "无法导入", filepath.Base(path)+" 不是 Anki 牌组（.apkg / .colpkg）", "")
 		return
 	}
 	a.busy = true
@@ -295,10 +295,11 @@ func (a *app) importFile(path string) {
 		}
 		win.Update(func() {
 			a.busy = false
+			a.status = ""
 			if err != nil {
-				a.status = "导入失败：" + err.Error()
+				a.tell(mygo.MessageError, "导入失败", name, err.Error())
 			} else {
-				a.status = describeImport(filepath.Base(path), res)
+				a.tell(mygo.MessageInfo, "导入完成", name, describeImport(res))
 			}
 			a.refresh()
 			if len(a.queued) > 0 {
@@ -325,8 +326,8 @@ func importPackage(lib *library.Library, path string, progress func(done, total 
 	return res, lib.Save()
 }
 
-func describeImport(name string, r library.ImportResult) string {
-	s := fmt.Sprintf("已导入 %s：新增 %d 张卡片", name, r.NewCards)
+func describeImport(r library.ImportResult) string {
+	s := fmt.Sprintf("新增 %d 张卡片", r.NewCards)
 	if r.KeptCards > 0 {
 		s += fmt.Sprintf("，%d 张已有（保留进度）", r.KeptCards)
 	}
@@ -337,6 +338,24 @@ func describeImport(name string, r library.ImportResult) string {
 		s += fmt.Sprintf("，%d 个媒体文件出错", r.MediaErrors)
 	}
 	return s
+}
+
+// tell shows the result of something the user did in the system's message
+// box, so it goes away when they close it instead of sitting under every
+// page's title.
+func (a *app) tell(kind mygo.MessageType, title, msg, detail string) {
+	win := a.win
+	if win == nil {
+		return
+	}
+	go mygo.Dialog.Message(mygo.MessageOptions{
+		Parent:  win,
+		Type:    kind,
+		Title:   title,
+		Message: msg,
+		Detail:  detail,
+		Buttons: []string{"确定"},
+	})
 }
 
 // confirmDelete asks the system's message box before deleting a deck.
