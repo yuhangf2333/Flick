@@ -1,0 +1,29 @@
+// A Gradle init script that makes the Android APK smaller than mygo's own
+// Gradle project (.mygo/android, which mygo build writes over each time)
+// does on its own:
+//
+//   - the Go library (libmygoapp.so, most of the APK) is stored compressed,
+//     so the download is about half as big; Android unpacks it once, on
+//     install;
+//   - resources no code uses (most of Material's) are dropped;
+//   - only Chinese and English strings of the libraries are kept.
+//
+// Gradle runs every script in ~/.gradle/init.d, so to use it:
+//
+//   mkdir -p ~/.gradle/init.d && cp scripts/android-size.init.gradle ~/.gradle/init.d/
+//
+// (on Windows, %USERPROFILE%\.gradle\init.d). The Android workflow does this.
+allprojects {
+    pluginManager.withPlugin("com.android.application") {
+        extensions.getByName("androidComponents").finalizeDsl({ android ->
+            def res = android.androidResources
+            if (res.hasProperty("localeFilters")) {
+                res.localeFilters.addAll(["zh", "en"])
+            } else {
+                android.defaultConfig.resourceConfigurations.addAll(["zh", "en"])
+            }
+            android.buildTypes.getByName("release").shrinkResources = true
+            android.packaging.jniLibs.useLegacyPackaging = true
+        } as Action)
+    }
+}
