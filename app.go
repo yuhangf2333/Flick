@@ -72,6 +72,12 @@ type app struct {
 	// hour: what the 统计 page draws.
 	days  []library.Activity
 	hours []library.Activity
+	// forecast is how many cards come back on each of the next 7 days.
+	forecast []int
+	// doneAll is today's figures under the session's summary, read once
+	// for doneFor-1 answers rather than on every frame of its counters.
+	doneAll library.StudyStats
+	doneFor int
 
 	// nav holds the pages over the tabs: "/" the tabs, "/study" a deck
 	// being studied, "/card/{id}" a card's page. Android's back button and
@@ -188,12 +194,23 @@ func writable(dir string) bool {
 }
 
 // refresh reads the home page's figures again.
-func (a *app) refresh() {
+func (a *app) refresh() { a.refreshDecks(nil) }
+
+// refreshDecks reads the home page's figures again, for the decks only
+// chooses (all of them when it is nil): leaving a study session only
+// changes the studied deck, its parents and its children, and the other
+// decks' figures are not worth a stall in the page's transition.
+func (a *app) refreshDecks(only func(library.Deck) bool) {
 	if a.lib == nil {
 		return
 	}
 	now := time.Now()
 	for _, d := range a.lib.Decks {
+		if only != nil && !only(d) {
+			if _, ok := a.stats[d.ID]; ok {
+				continue
+			}
+		}
 		a.covers[d.ID] = a.lib.Cover(d, now)
 		a.stats[d.ID] = a.lib.Progress(&d, now)
 		a.dues[d.ID] = a.lib.Counts(d, now)
@@ -203,6 +220,7 @@ func (a *app) refresh() {
 	a.changed()
 	a.days = a.lib.Days(nil, now, 31)
 	a.hours = a.lib.Hours(nil, now)
+	a.forecast = a.lib.Forecast(nil, now, 7)
 	a.warmSearch()
 }
 
@@ -354,7 +372,7 @@ func (a *app) openDeck(d library.Deck) {
 	a.screen = screenStudy
 	a.cramMode = false
 	a.session = session{started: time.Now()}
-	a.answered = 0
+	a.answered, a.doneFor = 0, 0
 	a.guide, a.guideStart = a.lib.Setting(guideSeen) != "1", time.Time{}
 	a.locked = a.lib.Setting(settingLock) == "1"
 	a.loadCard()
@@ -541,7 +559,10 @@ func (a *app) leaveStudy() {
 	a.screen = screenHome
 	a.card = nil
 	a.guide = false
-	a.refresh()
+	studied := a.deck.Name
+	a.refreshDecks(func(d library.Deck) bool {
+		return d.Name == studied || strings.HasPrefix(d.Name, studied+"::") || strings.HasPrefix(studied, d.Name+"::")
+	})
 }
 
 // openCard shows a card's page.

@@ -229,7 +229,10 @@ func (a *app) summaryCard(c *ui.Context, p palette, count func(ui.Element, strin
 				}
 			})
 			if !a.cramMode {
-				all := a.lib.Progress(nil, time.Now())
+				if a.doneFor != a.answered+1 {
+					a.doneAll, a.doneFor = a.lib.Progress(nil, time.Now()), a.answered+1
+				}
+				all := a.doneAll
 				ui.Textf(c, "今天一共刷了 %d 个 · 连续 %d 天", all.StudiedToday, all.StreakDays).
 					FontSize(12.5).TextColor(p.sub).FontFeatures("tnum").Margin(14, 0, 0, 0)
 			}

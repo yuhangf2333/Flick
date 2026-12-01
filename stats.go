@@ -524,7 +524,7 @@ func (a *app) ratingsCard(c *ui.Context, p palette) {
 // green.
 func (a *app) forecastCard(c *ui.Context, p palette) {
 	now := time.Now()
-	counts := a.lib.Forecast(nil, now, 7)
+	counts := a.forecast
 	if len(counts) == 0 {
 		return
 	}

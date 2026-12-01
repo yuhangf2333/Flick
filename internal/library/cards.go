@@ -47,7 +47,10 @@ func (l *Library) editCard(cardID int64, edit func(*Card)) error {
 	}
 	before := l.Cards[i]
 	edit(&l.Cards[i])
-	if err := l.save(); err != nil {
+	// One line in the journal, not the whole library again: starring a
+	// word mid-study must not stall the swipe that follows.
+	after := l.Cards[i]
+	if err := l.appendReview(journalRecord{After: &after, Edit: true}); err != nil {
 		l.Cards[i] = before
 		return fmt.Errorf("library: save card %d: %w", cardID, err)
 	}

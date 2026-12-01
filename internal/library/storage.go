@@ -33,11 +33,15 @@ type snapshot struct {
 	Fit      *Fit              `json:"fit,omitempty"`
 }
 
-// A record with no review is an undo of the last review in insertion order.
+// A record with no review is an undo of the last review in insertion order,
+// unless it is an edit: a card starred, suspended or forgotten, as After.
+// (Versions before edits refuse such a record as an invalid undo rather
+// than taking back an answer.)
 type journalRecord struct {
 	Revision uint64       `json:"revision"`
 	Review   *reviewEntry `json:"review,omitempty"`
 	After    *Card        `json:"after,omitempty"`
+	Edit     bool         `json:"edit,omitempty"`
 }
 
 // Open loads the library saved in dir, or starts an empty one there. An
@@ -153,7 +157,16 @@ func (l *Library) replayJournal() error {
 		if record.Revision != l.revision+1 {
 			return fmt.Errorf("unexpected review revision %d after %d", record.Revision, l.revision)
 		}
-		if record.Review == nil {
+		if record.Edit {
+			if record.After == nil || record.Review != nil {
+				return fmt.Errorf("invalid edit at revision %d", record.Revision)
+			}
+			i, ok := cards[record.After.ID]
+			if !ok {
+				return missingCard(record.After.ID)
+			}
+			l.Cards[i] = *record.After
+		} else if record.Review == nil {
 			n := len(l.reviews) - 1
 			if n < 0 || record.After != nil {
 				return fmt.Errorf("invalid undo at revision %d", record.Revision)

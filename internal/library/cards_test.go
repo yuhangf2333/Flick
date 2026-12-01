@@ -132,7 +132,10 @@ func TestCardEditsRollBackOnSaveFailure(t *testing.T) {
 	l := importStudyFixture(t, dir)
 	before := *studyFixtureCard(t, l, "apple", 0)
 	i := l.cardIndex(before.ID)
-	if err := os.Mkdir(filepath.Join(dir, fileName), 0o755); err != nil {
+	if err := l.Save(); err != nil { // no pending journal
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, journalName), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, edit := range []struct {
@@ -144,11 +147,51 @@ func TestCardEditsRollBackOnSaveFailure(t *testing.T) {
 		{"Forget", l.Forget},
 	} {
 		if err := edit.run(before.ID); err == nil || l.Cards[i] != before {
-			t.Errorf("%s with blocked snapshot = %v, card = %+v, want error and original %+v", edit.name, err, l.Cards[i], before)
+			t.Errorf("%s with blocked journal = %v, card = %+v, want error and original %+v", edit.name, err, l.Cards[i], before)
 		}
 		if err := edit.run(-1); err == nil || err.Error() != missingCard(-1).Error() {
 			t.Errorf("%s(-1) = %v, want %v", edit.name, err, missingCard(-1))
 		}
+	}
+}
+
+func TestCardEditsGoToTheJournal(t *testing.T) {
+	dir := t.TempDir()
+	l := importStudyFixture(t, dir)
+	id := studyFixtureCard(t, l, "apple", 0).ID
+	if err := l.Save(); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := os.Stat(filepath.Join(dir, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetStarred(id, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetSuspended(id, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetStarred(id, false); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(filepath.Join(dir, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.ModTime().Equal(snap.ModTime()) || after.Size() != snap.Size() {
+		t.Fatal("editing a card rewrote the snapshot")
+	}
+	l = openStudyLibrary(t, dir)
+	if got := l.Cards[l.cardIndex(id)]; got.Starred || !got.Suspended {
+		t.Fatalf("card after replaying edits = %+v, want suspended and not starred", got)
+	}
+	if err := l.Save(); err != nil {
+		t.Fatal(err)
+	}
+	l = openStudyLibrary(t, dir)
+	if got := l.Cards[l.cardIndex(id)]; got.Starred || !got.Suspended {
+		t.Fatalf("card after folding the journal = %+v", got)
 	}
 }
 
