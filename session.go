@@ -94,7 +94,9 @@ func (a *app) startCram() {
 		a.nav.Push("/study")
 	}
 	a.screen = screenStudy
+	a.touring = false
 	a.loadCard()
+	a.maybeTour()
 }
 
 // loadCram shows the card on top of the pile.

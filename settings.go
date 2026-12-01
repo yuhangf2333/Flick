@@ -73,6 +73,12 @@ func (a *app) settingsView(c *ui.Context, p palette) {
 					a.openGuide()
 				}
 				rule(c, p)
+				t := entryRow(c.Key("tour"), p, iconHelp, "刷词页右上角的按钮", "再看一遍")
+				if t.Clicked() {
+					a.lib.SetSetting(tourSeen, "0")
+					c.Toast("下次进刷词页会再讲一遍")
+				}
+				rule(c, p)
 				a.entry(c, p, "about", "0.1.0")
 			})
 			ui.Text(c, "单词和进度只存在这台设备上").FontSize(12).TextColor(p.faint).AlignSelf(ui.Center).Margin(22, 0, 0, 0)

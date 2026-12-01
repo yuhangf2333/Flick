@@ -145,6 +145,11 @@ type app struct {
 	// armed is the answer a drag has gone far enough to give.
 	armed library.Rating
 	guide bool
+	// touring is while the tour lights the header's buttons; tourStep is
+	// the one lit, and pill measures them (tour.go).
+	touring  bool
+	tourStep int
+	pill     [pillButtons]ui.Handle
 	// locked keeps the cards still: no swipe or arrow key answers them,
 	// and no gesture or key (Android's back swipe from a screen edge,
 	// Escape) leaves the page; a tap still turns a card, and the page's
@@ -375,7 +380,9 @@ func (a *app) openDeck(d library.Deck) {
 	a.answered, a.doneFor = 0, 0
 	a.guide, a.guideStart = a.lib.Setting(guideSeen) != "1", time.Time{}
 	a.locked = a.lib.Setting(settingLock) == "1"
+	a.touring = false
 	a.loadCard()
+	a.maybeTour()
 }
 
 // loadCard shows the next card of the deck, in the middle.
@@ -462,7 +469,7 @@ func abs(v float32) float32 {
 // carry it (MyGo's Draggable projects the pointer's velocity): away in a
 // rating's direction once far enough, else back to the middle.
 func (a *app) snap(p ui.Point) ui.Point {
-	if a.guide {
+	if a.guide || a.touring {
 		return ui.Point{}
 	}
 	if d, ok, along := swipeAt(p); ok && along >= 1 {
@@ -474,7 +481,7 @@ func (a *app) snap(p ui.Point) ui.Point {
 
 // rate sends the card away as a key does, as a swipe would.
 func (a *app) rate(r library.Rating) {
-	if a.card == nil || a.leaving != 0 || a.guide || a.locked {
+	if a.card == nil || a.leaving != 0 || a.guide || a.touring || a.locked {
 		return
 	}
 	a.leaving = r
@@ -559,6 +566,7 @@ func (a *app) leaveStudy() {
 	a.screen = screenHome
 	a.card = nil
 	a.guide = false
+	a.touring = false
 	studied := a.deck.Name
 	a.refreshDecks(func(d library.Deck) bool {
 		return d.Name == studied || strings.HasPrefix(d.Name, studied+"::") || strings.HasPrefix(studied, d.Name+"::")
@@ -599,6 +607,7 @@ func (a *app) setLocked(on bool) {
 func (a *app) closeGuide() {
 	a.guide = false
 	a.lib.SetSetting(guideSeen, "1")
+	a.maybeTour()
 	if a.card != nil {
 		a.playFirst(a.card.Question.Blocks)
 	}

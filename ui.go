@@ -45,6 +45,8 @@ func (a *app) studyView(c *ui.Context, p palette) {
 		switch {
 		case a.guide:
 			a.closeGuide()
+		case a.touring:
+			a.endTour()
 		case a.locked:
 			c.Toast("已锁定")
 		default:
@@ -85,7 +87,7 @@ func (a *app) studyView(c *ui.Context, p palette) {
 						if a.card.Card.Starred {
 							star, label = iconStarFill, "取消收藏"
 						}
-						s := half(c.Key("star"), star, label, p)
+						s := half(c.Key("star"), star, label, p).Bind(&a.pill[pillStar])
 						if a.card.Card.Starred {
 							s.TextColor(p.hard)
 						}
@@ -95,7 +97,7 @@ func (a *app) studyView(c *ui.Context, p palette) {
 							a.card.Card.Starred = on
 						}
 					}
-					if !a.cramMode && half(c.Key("undo"), iconUndo, "撤销", p).Clicked() {
+					if !a.cramMode && half(c.Key("undo"), iconUndo, "撤销", p).Bind(&a.pill[pillUndo]).Clicked() {
 						a.undo()
 					}
 					if a.card != nil {
@@ -103,7 +105,7 @@ func (a *app) studyView(c *ui.Context, p palette) {
 						if a.locked {
 							lock, label = iconLock, "解锁"
 						}
-						l := half(c.Key("lock"), lock, label, p)
+						l := half(c.Key("lock"), lock, label, p).Bind(&a.pill[pillLock])
 						if a.locked {
 							l.TextColor(p.accent)
 						}
@@ -111,9 +113,12 @@ func (a *app) studyView(c *ui.Context, p palette) {
 							a.setLocked(!a.locked)
 						}
 					}
-					half(c.Key("study-more"), iconDots, "更多", p).PopoverMenuButton(func(m *ui.Menu) {
+					half(c.Key("study-more"), iconDots, "更多", p).Bind(&a.pill[pillMore]).PopoverMenuButton(func(m *ui.Menu) {
 						if m.Item("怎么刷").Chosen() {
 							a.openGuide()
+						}
+						if m.Item("这些按钮是干嘛的").Disabled(a.card == nil).Chosen() {
+							a.startTour()
 						}
 						if m.Item("暂停这张（不再出现）").Disabled(a.card == nil).Chosen() {
 							a.suspendCurrent(c)
@@ -139,6 +144,7 @@ func (a *app) studyView(c *ui.Context, p palette) {
 		})
 	})
 	a.guideSheet(c, p)
+	a.tourView(c, p)
 }
 
 // deckName is the last part of the deck's name.

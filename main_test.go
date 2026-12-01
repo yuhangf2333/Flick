@@ -29,6 +29,10 @@ func sampleApp(t *testing.T, pkg string) *app {
 	}
 	a.status = describeImport(filepath.Base(pkg), res)
 	a.refresh()
+	// The tour of the header's buttons has its own test.
+	if t.Name() != "TestStudy" {
+		lib.SetSetting(tourSeen, "1")
+	}
 	return a
 }
 
@@ -100,6 +104,35 @@ func TestStudy(t *testing.T) {
 	tt.Advance(time.Second)
 	if a.guide || a.lib.Setting(guideSeen) != "1" {
 		t.Fatalf("guide still open: %v, setting %q", a.guide, a.lib.Setting(guideSeen))
+	}
+
+	// Then the tour lights the header's buttons one by one; while it
+	// shows, no key answers a card.
+	if !a.touring || !tt.HasText(tourSteps[pillStar].body) || !tt.HasText("1 / 4") {
+		t.Fatalf("tour: %v, texts %q", a.touring, tt.Texts())
+	}
+	saveShot(t, tt, "tour-1.png")
+	tt.Key(0, ui.KeyUp)
+	tt.Advance(time.Second)
+	if a.answered != 0 {
+		t.Fatal("a key answered a card under the tour")
+	}
+	for i, want := range []int{pillUndo, pillLock, pillMore} {
+		if err := tt.Click("下一个"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(time.Second)
+		if a.tourStep != want || !tt.HasText(tourSteps[want].body) {
+			t.Fatalf("tour step %d: at %d, texts %q", i+2, a.tourStep, tt.Texts())
+		}
+		saveShot(t, tt, fmt.Sprintf("tour-%d.png", i+2))
+	}
+	if err := tt.Click("知道了"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if a.touring || a.lib.Setting(tourSeen) != "1" {
+		t.Fatalf("tour still on: %v, setting %q", a.touring, a.lib.Setting(tourSeen))
 	}
 
 	first := a.card.Card.ID
@@ -997,4 +1030,18 @@ func TestWordListBuildsVisibleRows(t *testing.T) {
 	if !tt.HasText("word299") || !hasPrefix(tt, "1 个") {
 		t.Fatalf("searching after scrolling shows %q", tt.Texts())
 	}
+}
+
+// saveShot writes the tester's frame to $FLICK_SHOTS, when it is set.
+func saveShot(t *testing.T, tt *ui.Tester, name string) {
+	dir := os.Getenv("FLICK_SHOTS")
+	if dir == "" {
+		return
+	}
+	f, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	png.Encode(f, tt.Image())
 }
