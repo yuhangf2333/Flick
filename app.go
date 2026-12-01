@@ -492,14 +492,14 @@ func (a *app) commit(c *ui.Context) {
 		a.commitCram(r, taken)
 		return
 	}
-	preview := a.card.Previews[r-1].Label
 	if err := a.lib.Answer(a.card.Card.ID, r, time.Now(), taken); err != nil {
 		c.Toast("保存失败：" + err.Error())
 	} else {
 		a.answered++
 		a.session.add(r, taken)
 		mygo.Haptics.Light()
-		c.ToastAction(fmt.Sprintf("%s · %s后再见", r.Label(), preview), "撤销", a.undo)
+		// No toast: quick swipes would stack them over the card. The undo
+		// button stays in the header pill.
 	}
 	a.loadCard()
 	if a.card == nil && a.answered > 0 {

@@ -128,8 +128,12 @@ func TestStudy(t *testing.T) {
 	if a.answered != 1 || a.card == nil || a.card.Card.ID == first || a.flipped {
 		t.Fatalf("after the swipe: answered %d, card %v", a.answered, a.card)
 	}
-	if !hasPrefix(tt, "记得 · ") {
-		t.Errorf("no toast after answering: %q", tt.Texts())
+	if got := a.session.answers; len(got) != 1 || got[0].rating != library.Good {
+		t.Errorf("after the swipe: answers %v", got)
+	}
+	// No toast covers the card after an answer; undo lives in the header.
+	if hasPrefix(tt, "记得 · ") || !tt.HasText("撤销") {
+		t.Errorf("toast after answering, or no undo button: %q", tt.Texts())
 	}
 
 	// A short drag goes back to the middle and answers nothing.
@@ -389,7 +393,7 @@ func TestSwipeDirections(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Key(0, ui.KeyRight)
 	tt.Advance(2 * time.Second)
-	if a.answered != 1 || !hasPrefix(tt, "记得 · ") {
+	if got := a.session.answers; a.answered != 1 || len(got) != 1 || got[0].rating != library.Good {
 		t.Fatalf("right arrow: answered %d, texts %q", a.answered, tt.Texts())
 	}
 	// A broken setting falls back to the first preset.
