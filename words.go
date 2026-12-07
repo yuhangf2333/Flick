@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"flick/internal/library"
@@ -49,7 +48,7 @@ type wordKey struct {
 }
 
 func (a *app) results(deck *library.Deck) search {
-	text := strings.TrimSpace(a.query.Peek())
+	text := strings.TrimSpace(a.query)
 	var id int64
 	if deck != nil {
 		id = deck.ID
@@ -68,9 +67,7 @@ func (a *app) results(deck *library.Deck) search {
 		// Another set of rows: start again from the top. The same query
 		// read again, after a card changed, keeps its place.
 		a.wordKey = wordKey{text, a.filter, id}
-		if a.wordList != nil {
-			a.wordList.ScrollTo(0, style.Start)
-		}
+		a.wordList.ScrollTo(0, ui.Start)
 	}
 	a.found = &s
 	return s
@@ -96,133 +93,99 @@ func (a *app) warmSearch() {
 	go lib.Search(library.Query{Limit: 1})
 }
 
-func (a *app) wordsView() {
-	ui.DynamicOn(func() bool {
-		a.ver.Get()
-		return len(a.lib.Decks) == 0 || a.busy
-	}, func(none bool) {
-		if none {
-			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(0, pagePad, 36, pagePad)).Children(func() {
-				a.live(func(p palette) {
-					a.header(p, "词库", today())
-					a.notices(p)
-					if !a.busy {
-						empty(p, "book-open", "词库是空的", "导入一个 Anki 牌组，它的词都会在这里，可以搜索、收藏。")
-					}
-				})
-			})
-			return
-		}
-		a.wordsPage()
-	})
-}
-
-// wordDeckOf is the deck 词库 lists the cards of, nil for all.
-func (a *app) wordDeckOf() *library.Deck {
+func (a *app) wordsView(c *ui.Context, p palette) {
+	if len(a.lib.Decks) == 0 || a.busy {
+		ui.Column(c).Fill().Padding(0, pagePad, 36, pagePad).Children(func() {
+			a.header(c, p, "词库", today())
+			a.notices(c, p)
+			if !a.busy {
+				empty(c, p, "book-open", "词库是空的", "导入一个 Anki 牌组，它的词都会在这里，可以搜索、收藏。")
+			}
+		})
+		return
+	}
+	var deck *library.Deck
 	for i := range a.lib.Decks {
 		if a.lib.Decks[i].ID == a.wordDeck {
-			return &a.lib.Decks[i]
+			deck = &a.lib.Decks[i]
 		}
 	}
-	return nil
-}
-
-// found is what 词库 shows, read again as the query or the state changes.
-func (a *app) shownWords() search {
-	a.ver.Get()
-	a.query.Get()
-	return a.results(a.wordDeckOf())
-}
-
-// liveWords is live, also made again as the query changes.
-func (a *app) liveWords(fn func(p palette, res search)) {
-	first := true
-	ui.Dynamic(func() {
-		res := a.shownWords()
-		was := stale
-		stale = was || !first
-		first = false
-		fn(a.pal(), res)
-		stale = was
-	})
-}
-
-func (a *app) wordsPage() {
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+	res := a.results(deck)
+	shown := res.entries
+	total := 0
+	for _, d := range a.lib.Decks {
+		if a.topLevel(d) {
+			total += a.totals[d.ID]
+		}
+	}
+	if deck != nil {
+		total = a.totals[deck.ID]
+	}
+	ui.Column(c).Fill().Children(func() {
 		// The title, the search and the chips stay at the top while the
 		// words scroll under them.
-		ui.Column().Style(style.Padding(0, pagePad, 0, pagePad), style.NoShrink(true)).Children(func() {
-			a.liveWords(func(p palette, res search) {
-				deck := a.wordDeckOf()
-				total := 0
-				for _, d := range a.lib.Decks {
-					if a.topLevel(d) {
-						total += a.totals[d.ID]
+		ui.Column(c).Padding(0, pagePad, 0, pagePad).Shrink(0).Children(func() {
+			a.header(c, p, "词库", fmt.Sprintf("%d 个词 · 收藏 %d", total, res.starred))
+			a.searchBox(c, p)
+			a.filterChips(c, p)
+			a.wordsBar(c, p, deck, len(shown))
+			if a.filter == library.StarredCards && len(shown) > 0 {
+				if primary(c.Key("cram-words"), iconArrow, fmt.Sprintf("过一遍收藏的 %d 个词", len(a.starredIDs())), p).
+					AlignSelf(ui.Start).Margin(4, 0, 8, 0).Clicked() {
+					a.startCram()
+				}
+			}
+		})
+		ui.Box(c).Height(1).Background(p.line).Margin(0, pagePad).Shrink(0)
+		now := time.Now()
+		a.wordList.Key = func(i int) any { return shown[i].Card.ID }
+		ui.List(c.Key("word-list"), &a.wordList, len(shown)).Grow(1).Basis(0).Padding(0, pagePad, 32, pagePad).
+			Children(func() {
+				if len(shown) == 0 {
+					msg := "没有符合的词"
+					if a.query == "" && a.filter == library.StarredCards {
+						msg = "还没有收藏的词：在卡片页或刷词时点 ☆"
 					}
+					ui.Text(c, msg).FontSize(14).TextColor(p.faint).AlignSelf(ui.Center).Margin(40, 0, 0, 0)
 				}
-				if deck != nil {
-					total = a.totals[deck.ID]
-				}
-				a.header(p, "词库", fmt.Sprintf("%d 个词 · 收藏 %d", total, res.starred))
-			})
-			a.themed(a.searchBox)
-			a.liveWords(func(p palette, res search) {
-				a.filterChips(p)
-				a.wordsBar(p, a.wordDeckOf(), len(res.entries))
-				if a.filter == library.StarredCards && len(res.entries) > 0 {
-					primary(iconArrow, fmt.Sprintf("过一遍收藏的 %d 个词", len(a.starredIDs())), p).
-						Style(style.AlignSelf(style.Start), style.Margin(4, 0, 8, 0)).OnClick(a.on(a.startCram))
-				}
-			})
-		})
-		a.live(func(p palette) {
-			ui.Box().Style(style.Height(1), style.Background(p.line), style.Margin(0, pagePad), style.NoShrink(true))
-		})
-		a.liveWords(func(p palette, res search) {
-			if len(res.entries) > 0 {
-				return
-			}
-			msg := "没有符合的词"
-			if a.query.Peek() == "" && a.filter == library.StarredCards {
-				msg = "还没有收藏的词：在卡片页或刷词时点 ☆"
-			}
-			ui.Text(msg).Style(style.FontSize(14), style.TextColor(p.faint), style.AlignSelf(style.Center), style.Margin(40, 0, 0, 0))
-		})
-		a.wordList = ui.List(func() []library.Entry { return a.shownWords().entries },
-			func(e library.Entry) int64 { return e.Card.ID },
-			func(e library.Entry, r ui.ListRow) {
-				a.themed(func(p palette) {
-					ui.Column().Children(func() {
-						if r.Index() > 0 {
-							ui.Box().Style(style.Height(1), style.Background(p.line))
-						}
-						a.wordRow(e, time.Now(), p)
-					})
+			}).
+			Rows(func(row ui.ListRow) {
+				i := row.Index
+				ui.Column(row.Context).Children(func() {
+					if i > 0 {
+						ui.Box(c).Height(1).Background(p.line)
+					}
+					a.wordRow(c, shown[i], now, p)
 				})
-			}).Style(style.Grow(1), style.Basis(0), style.Padding(0, pagePad, 32, pagePad))
+			})
 	})
 }
 
 // wordsBar is how many words match, and the deck they are chosen from.
-func (a *app) wordsBar(p palette, deck *library.Deck, n int) {
+func (a *app) wordsBar(c *ui.Context, p palette, deck *library.Deck, n int) {
 	label := "全部牌组"
 	if deck != nil {
 		label = leaf(deck.Name)
 	}
-	ui.Row().Style(style.Height(24), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Margin(18, 0, 4, 0)).Children(func() {
-		ui.Textf("%d 个", n).Style(style.FontSize(13.5), style.FontWeight(500), style.TextColor(p.sub), style.FontFeatures("tnum"))
+	ui.Row(c).Height(24).AlignItems(ui.Center).Justify(ui.SpaceBetween).Margin(18, 0, 4, 0).Children(func() {
+		ui.Text(c, fmt.Sprintf("%d 个", n)).FontSize(13.5).FontWeight(500).TextColor(p.sub).FontFeatures("tnum")
 		if len(a.lib.Decks) > 1 {
-			b := ui.ButtonBase().Style(style.Height(28), style.Padding(0, 10, 0, 10), style.Gap(4), style.Radius(14), style.Align(style.Center), style.TextColor(p.subtle),
-				respond(style.Transparent, p.hover, 0.96)).Label("选择牌组")
+			b := ui.ButtonBase(c.Key("deck-pick")).Height(28).PaddingX(10).Gap(4).Radius(14).AlignItems(ui.Center).
+				TextColor(p.subtle).Label("选择牌组")
+			respond(b, ui.Transparent, p.hover, 0.96)
 			b.Children(func() {
-				ui.Text(label).Style(style.FontSize(13.5), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(200))
-				ui.Icon(iconUpDown).Style(size(12))
+				ui.Text(c, label).FontSize(13.5).FontWeight(600).SingleLine().MaxWidth(200)
+				ui.Icon(c, iconUpDown).Size(12, 12)
 			})
 			b.PopoverMenuButton(func(m *ui.Menu) {
-				m.Item("全部牌组").Checked(deck == nil).OnClick(a.on(func() { a.wordDeck = 0 }))
+				if m.Item("全部牌组").Checked(deck == nil).Chosen() {
+					a.wordDeck = 0
+				}
 				m.Separator()
 				for _, d := range a.lib.Decks {
-					m.Item(strings.ReplaceAll(d.Name, "::", " › ")).Checked(deck != nil && d.ID == deck.ID).OnClick(a.on(func() { a.wordDeck = d.ID }))
+					if m.Item(strings.ReplaceAll(d.Name, "::", " › ")).Checked(deck != nil && d.ID == deck.ID).Chosen() {
+						a.wordDeck = d.ID
+					}
 				}
 			})
 		}
@@ -230,39 +193,42 @@ func (a *app) wordsBar(p palette, deck *library.Deck, n int) {
 }
 
 // searchBox is the gray pill the query is typed into.
-func (a *app) searchBox(p palette) {
-	ui.Row().Style(style.Height(42), style.Radius(999), style.Background(p.fill), style.Padding(0, 8, 0, 15), style.Gap(9), style.Align(style.Center), style.Margin(16, 0, 0, 0)).
+func (a *app) searchBox(c *ui.Context, p palette) {
+	ui.Row(c).Height(42).Radius(999).Background(p.fill).Padding(0, 8, 0, 15).Gap(9).AlignItems(ui.Center).Margin(16, 0, 0, 0).
 		Role(ui.RoleSearch).Children(func() {
-		ui.Row().Style(style.TextColor(p.sub)).Children(func() { ui.Icon(iconSearch).Style(size(17)) })
-		ui.TextInputBase(a.query).Placeholder("搜索单词或释义").Search().Label("搜索单词").
-			Style(style.FontSize(15), style.Grow(1), style.Basis(0))
-		ui.Show(func() bool { return a.query.Get() != "" }, func() {
-			ui.ButtonBase().Style(size(28), style.Radius(14), centered, style.TextColor(p.sub), respond(style.Transparent, p.hover, 0.9)).Label("清空").
-				Children(func() { ui.Icon(iconClose).Style(size(15)) }).
-				OnClick(func() { a.query.Set("") })
-		})
+		ui.Row(c).TextColor(p.sub).Children(func() { ui.Icon(c, iconSearch).Size(17, 17) })
+		ui.TextInputBase(c.Key("query"), &a.query).Placeholder("搜索单词或释义").Label("搜索单词").Search().
+			FontSize(15).Grow(1).Basis(0)
+		if a.query != "" {
+			x := ui.ButtonBase(c.Key("clear")).Size(28, 28).Radius(14).Center().TextColor(p.sub).Label("清空")
+			respond(x, ui.Transparent, p.hover, 0.9)
+			x.Children(func() { ui.Icon(c, iconClose).Size(15, 15) })
+			if x.Clicked() {
+				a.query = ""
+			}
+		}
 	})
 }
 
 // filterChips choose where the listed cards are, as the Articles chips.
-func (a *app) filterChips(p palette) {
-	ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Margin(12, -pagePad, 0, -pagePad)).Scrollbars(false).Children(func() {
-		ui.Row().Style(style.Gap(6), style.Padding(0, pagePad)).Children(func() {
+func (a *app) filterChips(c *ui.Context, p palette) {
+	ui.ScrollHorizontal(c).Margin(12, -pagePad, 0, -pagePad).Scrollbars(false).Children(func() {
+		ui.Row(c).Gap(6).Padding(0, pagePad).Children(func() {
 			for _, f := range filters {
 				on := a.filter == f.f
-				b := ui.ButtonBase().Style(style.Height(34), style.Padding(0, 14, 0, 14), style.Radius(17), centered).Label(f.label)
+				b := ui.ButtonBase(c.Key(fmt.Sprint("chip", f.f))).Height(34).PaddingX(14).Radius(17).Center().Label(f.label)
 				if on {
-					b.Style(respond(p.solid, p.solidHover, 0.96), style.TextColor(p.onSolid))
+					respond(b, p.solid, p.solidHover, 0.96)
+					b.TextColor(p.onSolid)
 				} else {
-					b.Style(respond(p.bg, p.hover, 0.96), style.BorderWidth(1), style.BorderColor(p.line), style.TextColor(p.ink))
+					respond(b, p.bg, p.hover, 0.96)
+					b.Border(1, p.line).TextColor(p.ink)
 				}
-				b.Children(func() { ui.Text(f.label).Style(style.FontSize(13.5), style.FontWeight(500), style.SingleLine(true)) })
-				b.OnClick(a.on(func() {
-					if a.filter != f.f {
-						a.filter = f.f
-						mygo.Haptics.Selection()
-					}
-				}))
+				b.Children(func() { ui.Text(c, f.label).FontSize(13.5).FontWeight(500).SingleLine() })
+				if b.Clicked() && a.filter != f.f {
+					a.filter = f.f
+					mygo.Haptics.Selection()
+				}
 			}
 		})
 	})
@@ -270,41 +236,51 @@ func (a *app) filterChips(p palette) {
 
 // wordRow is a card in the list: its word in the serif, its meaning in
 // gray, where it is and when it comes back; a star if starred.
-func (a *app) wordRow(e library.Entry, now time.Time, p palette) {
+func (a *app) wordRow(c *ui.Context, e library.Entry, now time.Time, p palette) {
 	front := e.Front
 	if front == "" {
 		front = "（无文字）"
 	}
-	row := ui.ButtonBase().Style(style.Padding(12, 12, 12, 12), style.Margin(0, -12), style.Radius(14), style.Gap(12), style.Align(style.Center),
-		style.Hover(style.Background(p.hover))).FocusRing(false).Label(front)
+	row := ui.ButtonBase(c.Key(e.Card.ID)).Padding(12, 12, 12, 12).Margin(0, -12).Radius(14).Gap(12).
+		AlignItems(ui.Center).FocusRing(false).Label(front)
+	// The hover is painted, not built: the pointer going over the rows
+	// then costs a repaint, not a new pass over the view.
+	hover := p.hover
+	row.Draw(func(pt *ui.Painter, r ui.Rect) {
+		if row.Hovered() {
+			pt.Fill(r, hover, 14)
+		}
+	})
 	row.Children(func() {
-		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
-			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-				ui.Text(front).Style(style.Font(serif), style.FontSize(18), style.SingleLine(true), style.Shrink(1))
+		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, front).Font(serif).FontSize(18).SingleLine().Shrink(1)
 				if e.Card.Starred {
-					ui.Row().Style(style.TextColor(p.hard)).Children(func() { ui.Icon(iconStarFill).Style(size(13)) })
+					ui.Row(c).TextColor(p.hard).Children(func() { ui.Icon(c, iconStarFill).Size(13, 13) })
 				}
 			})
 			if e.Back != "" {
-				ui.Text(e.Back).Style(style.FontSize(13), style.TextColor(p.subtle), style.SingleLine(true))
+				ui.Text(c, e.Back).FontSize(13).TextColor(p.subtle).SingleLine()
 			}
 		})
-		ui.Column().Style(style.Align(style.End), style.Gap(3), style.NoShrink(true)).Children(func() {
+		ui.Column(c).AlignItems(ui.End).Gap(3).Shrink(0).Children(func() {
 			name, col := stateLabel(e.Card, p)
-			ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
-				ui.Box().Style(size(6), style.Radius(3), style.Background(col))
-				ui.Text(name).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.subtle))
+			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(6, 6).Radius(3).Background(col)
+				ui.Text(c, name).FontSize(12).FontWeight(600).TextColor(p.subtle)
 			})
 			if when := dueLabel(e.Card, now); when != "" {
-				ui.Text(when).Style(style.FontSize(12), style.TextColor(p.faint), style.FontFeatures("tnum"))
+				ui.Text(c, when).FontSize(12).TextColor(p.faint).FontFeatures("tnum")
 			}
 		})
 	})
-	row.OnClick(a.on(func() { a.openCard(e.Card.ID) }))
+	if row.Clicked() {
+		a.openCard(e.Card.ID)
+	}
 }
 
 // stateLabel names where a card is, with its dot's colour.
-func stateLabel(card library.Card, p palette) (string, style.Color) {
+func stateLabel(card library.Card, p palette) (string, ui.Color) {
 	switch {
 	case card.Suspended:
 		return "已暂停", p.muted
@@ -362,58 +338,55 @@ func (a *app) detail(id int64) (library.Detail, error) {
 
 // cardPage is a card: both its sides as the study card shows them, where
 // it is in its learning, its answers, and what can be done to it.
-func (a *app) cardPage(id int64) {
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		a.live(func(p palette) {
-			d, err := a.detail(id)
-			ui.Row().Style(style.Padding(16, pagePad, 0, pagePad), style.Gap(10), style.Align(style.Center)).Children(func() {
-				circle(iconBack, "返回", 40, p.fill, p).OnClick(a.nav.Back)
-				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Align(style.Center), style.Gap(1)).Children(func() {
-					if err == nil {
-						ui.Text(leaf(d.Deck)).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
-						name, _ := stateLabel(d.Card, p)
-						ui.Text(name).Style(style.FontSize(12.5), style.FontWeight(500), style.TextColor(p.sub))
-					}
-				})
-				if err != nil {
-					ui.Box().Style(size(40))
-					return
+func (a *app) cardPage(c *ui.Context, p palette, id int64) {
+	d, err := a.detail(id)
+	ui.Column(c).Fill().Children(func() {
+		ui.Row(c).Padding(16, pagePad, 0, pagePad).Gap(10).AlignItems(ui.Center).Children(func() {
+			if circle(c.Key("card-back"), iconBack, "返回", 40, p.fill, p).Clicked() {
+				a.nav.Back()
+			}
+			ui.Column(c).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Center).Gap(1).Children(func() {
+				if err == nil {
+					ui.Text(c, leaf(d.Deck)).FontSize(14).FontWeight(600).SingleLine()
+					name, _ := stateLabel(d.Card, p)
+					ui.Text(c, name).FontSize(12.5).FontWeight(500).TextColor(p.sub)
 				}
-				ui.Row().Style(style.Height(40), style.Radius(999), style.Background(p.fill), style.Padding(0, 4)).Children(func() {
-					star, label := iconStar, "收藏"
-					if d.Card.Starred {
-						star, label = iconStarFill, "取消收藏"
-					}
-					s := half(star, label, p)
-					if d.Card.Starred {
-						s.Style(style.TextColor(p.hard))
-					}
-					s.OnClick(a.on(func() { a.setStarred(id, !d.Card.Starred) }))
-					half(iconDots, "更多", p).PopoverMenuButton(func(m *ui.Menu) {
-						a.cardMenu(m, d.Card)
-					})
-				})
 			})
 			if err != nil {
-				ui.Text("找不到这张卡片").Style(style.FontSize(15), style.TextColor(p.sub), style.AlignSelf(style.Center), style.Margin(80, 0, 0, 0))
+				ui.Box(c).Size(40, 40)
+				return
 			}
-		})
-		ui.ScrollView().Style(style.Grow(1), style.Basis(0)).Children(func() {
-			ui.Column().Style(style.Padding(16, pagePad, 32, pagePad)).Children(func() {
-				a.live(func(p palette) {
-					d, err := a.detail(id)
-					if err != nil {
-						return
-					}
-					imgMax := func() float32 { return 260 }
-					card(p).Style(style.Padding(30, 26), style.Gap(14), style.Align(style.Center)).Children(func() {
-						a.blocks("q", d.Question.Blocks, imgMax, p)
-						ui.Box().Style(style.Height(1), style.Width(56), style.Background(p.line), style.Margin(6, 0))
-						a.blocks("a", library.AnswerOnly(d.Answer.Blocks), imgMax, p)
-					})
-					a.memoryCard(d, p)
-					a.historyList(d, p)
+			ui.Row(c).Height(40).Radius(999).Background(p.fill).Padding(0, 4).Children(func() {
+				star, label := iconStar, "收藏"
+				if d.Card.Starred {
+					star, label = iconStarFill, "取消收藏"
+				}
+				s := half(c.Key("star"), star, label, p)
+				if d.Card.Starred {
+					s.TextColor(p.hard)
+				}
+				if s.Clicked() {
+					a.setStarred(id, !d.Card.Starred)
+				}
+				half(c.Key("card-more"), iconDots, "更多", p).PopoverMenuButton(func(m *ui.Menu) {
+					a.cardMenu(m, d.Card)
 				})
+			})
+		})
+		if err != nil {
+			ui.Text(c, "找不到这张卡片").FontSize(15).TextColor(p.sub).AlignSelf(ui.Center).Margin(80, 0, 0, 0)
+			return
+		}
+		ui.Scroll(c).Grow(1).Basis(0).Children(func() {
+			ui.Column(c).Padding(16, pagePad, 32, pagePad).Children(func() {
+				a.imgMax = 260
+				card(c, p).Padding(30, 26).Gap(14).AlignItems(ui.Center).Children(func() {
+					a.blocks(c, "q", d.Question.Blocks, p)
+					ui.Box(c).Height(1).Width(56).Background(p.line).Margin(6, 0)
+					a.blocks(c, "a", library.AnswerOnly(d.Answer.Blocks), p)
+				})
+				a.memoryCard(c, d, p)
+				a.historyList(c, d, p)
 			})
 		})
 	})
@@ -425,14 +398,16 @@ func (a *app) cardMenu(m *ui.Menu, card library.Card) {
 	if card.Suspended {
 		pause = "恢复学习"
 	}
-	m.Item(pause).OnClick(a.on(func() { a.setSuspended(card.ID, !card.Suspended) }))
-	m.Item("重新学习").Disabled(card.State == library.New).OnClick(a.on(func() {
+	if m.Item(pause).Chosen() {
+		a.setSuspended(card.ID, !card.Suspended)
+	}
+	if m.Item("重新学习").Disabled(card.State == library.New).Chosen() {
 		if err := a.lib.Forget(card.ID); err != nil {
 			a.status = "重置失败：" + err.Error()
 		}
 		a.changed()
 		a.refresh()
-	}))
+	}
 }
 
 func (a *app) setStarred(id int64, on bool) {
@@ -453,23 +428,23 @@ func (a *app) setSuspended(id int64, on bool) {
 
 // memoryCard is how well the card is known: the chance it is remembered
 // now as a row of ticks, as the goal card's, and its figures.
-func (a *app) memoryCard(d library.Detail, p palette) {
+func (a *app) memoryCard(c *ui.Context, d library.Detail, p palette) {
 	now := time.Now()
-	card(p).Style(style.Padding(17, 18, 18, 17), style.Margin(14, 0, 0, 0)).Children(func() {
-		ui.Row().Style(style.Height(20), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-			ui.Text("现在还记得的可能").Style(style.FontSize(14), style.TextColor(p.subtle))
+	card(c, p).Padding(17, 18, 18, 17).Margin(14, 0, 0, 0).Children(func() {
+		ui.Row(c).Height(20).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+			ui.Text(c, "现在还记得的可能").FontSize(14).TextColor(p.subtle)
 			label := "还没学过"
 			if d.Recall >= 0 {
 				label = fmt.Sprintf("%.0f%%", d.Recall*100)
 			}
-			ui.Text(label).Style(style.FontSize(13), style.FontWeight(600), style.FontFeatures("tnum"))
+			ui.Text(c, label).FontSize(13).FontWeight(600).FontFeatures("tnum")
 		})
 		const ticks = 31
 		filled := 0
 		if d.Recall > 0 {
 			filled = int(math.Round(d.Recall * (ticks - 1)))
 		}
-		ui.Row().Style(style.Height(26), style.Align(style.End), style.Margin(12, 0, 0, 0)).Children(func() {
+		ui.Row(c).Height(26).AlignItems(ui.End).Margin(12, 0, 0, 0).Children(func() {
 			for k := range ticks {
 				h := float32(17)
 				if k%5 == 0 {
@@ -479,18 +454,18 @@ func (a *app) memoryCard(d library.Detail, p palette) {
 				if k < filled {
 					col = p.ramp(float32(k) / float32(max(filled-1, 1)))
 				}
-				ui.Row().Key(k).Style(style.Grow(1), style.Basis(0), style.Justify(style.Center)).Children(func() {
-					ui.Box().Style(size(5.6, h), style.Radius(2.8), style.Background(col))
+				ui.Row(c.Key(k)).Grow(1).Basis(0).Justify(ui.Center).Children(func() {
+					ui.Box(c).Size(5.6, h).Radius(2.8).Background(col)
 				})
 			}
 		})
 		figure := func(label, value string) {
-			ui.Column().Style(style.Grow(1), style.Basis(0), style.Gap(3)).Children(func() {
-				ui.Text(value).Style(style.FontSize(17), style.FontWeight(700), style.FontFeatures("tnum"), style.SingleLine(true))
-				ui.Text(label).Style(style.FontSize(12), style.TextColor(p.sub))
+			ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() {
+				ui.Text(c, value).FontSize(17).FontWeight(700).FontFeatures("tnum").SingleLine()
+				ui.Text(c, label).FontSize(12).TextColor(p.sub)
 			})
 		}
-		ui.Row().Style(style.Margin(16, 0, 0, 0)).Children(func() {
+		ui.Row(c).Margin(16, 0, 0, 0).Children(func() {
 			next := dueLabel(d.Card, now)
 			if next == "" {
 				next = "—"
@@ -509,28 +484,29 @@ func (a *app) memoryCard(d library.Detail, p palette) {
 
 // historyList is the card's answers, newest first: when, the answer in
 // its swipe's colour, and how long it took.
-func (a *app) historyList(d library.Detail, p palette) {
-	ui.Row().Style(style.Height(24), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Margin(24, 0, 6, 0)).Children(func() {
-		ui.Text("复习记录").Style(style.FontSize(17.5), style.FontWeight(600), style.LetterSpacing(-0.2))
-		ui.Textf("%d 次", len(d.Reviews)).Style(style.FontSize(13.5), style.FontWeight(500), style.TextColor(p.sub), style.FontFeatures("tnum"))
+func (a *app) historyList(c *ui.Context, d library.Detail, p palette) {
+	ui.Row(c).Height(24).AlignItems(ui.Center).Justify(ui.SpaceBetween).Margin(24, 0, 6, 0).Children(func() {
+		ui.Text(c, "复习记录").FontSize(17.5).FontWeight(600).LetterSpacing(-0.2)
+		ui.Textf(c, "%d 次", len(d.Reviews)).FontSize(13.5).FontWeight(500).TextColor(p.sub).FontFeatures("tnum")
 	})
 	if len(d.Reviews) == 0 {
-		ui.Text("还没有刷过这张").Style(style.FontSize(14), style.TextColor(p.faint), style.Margin(8, 0, 0, 0))
+		ui.Text(c, "还没有刷过这张").FontSize(14).TextColor(p.faint).Margin(8, 0, 0, 0)
 		return
 	}
 	for i, r := range d.Reviews {
 		if i > 0 {
-			ui.Box().Key(fmt.Sprint("hr", i)).Style(style.Height(1), style.Background(p.line))
+			ui.Box(c.Key(fmt.Sprint("hr", i))).Height(1).Background(p.line)
 		}
-		ui.Row().Key(fmt.Sprint("h", i)).Style(style.Height(48), style.Align(style.Center), style.Gap(10)).Children(func() {
+		ui.Row(c.Key(fmt.Sprint("h", i))).Height(48).AlignItems(ui.Center).Gap(10).Children(func() {
 			at := r.At.In(time.Local)
-			ui.Textf("%d月%d日 %02d:%02d", at.Month(), at.Day(), at.Hour(), at.Minute()).
-				Style(style.FontSize(14), style.FontFeatures("tnum"), style.Grow(1))
+			ui.Text(c, fmt.Sprintf("%d月%d日 %02d:%02d", at.Month(), at.Day(), at.Hour(), at.Minute())).
+				FontSize(14).FontFeatures("tnum").Grow(1)
 			col := p.rating(r.Rating)
-			ui.Row().Style(style.Height(24), style.Padding(0, 10, 0, 10), style.Radius(12), style.Align(style.Center), style.Background(col.Alpha(0.13))).Children(func() {
-				ui.Text(r.Rating.Label()).Style(style.FontSize(12.5), style.FontWeight(600), style.TextColor(col))
+			ui.Row(c).Height(24).PaddingX(10).Radius(12).AlignItems(ui.Center).Background(col.Alpha(0.13)).Children(func() {
+				ui.Text(c, r.Rating.Label()).FontSize(12.5).FontWeight(600).TextColor(col)
 			})
-			ui.Textf("%d 秒", int(math.Round(r.Taken.Seconds()))).Style(style.FontSize(12.5), style.TextColor(p.faint), style.FontFeatures("tnum"), style.Width(44), style.TextAlign(style.End))
+			ui.Textf(c, "%d 秒", int(math.Round(r.Taken.Seconds()))).FontSize(12.5).TextColor(p.faint).
+				FontFeatures("tnum").Width(44).TextAlign(ui.End)
 		})
 	}
 }

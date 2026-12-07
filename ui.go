@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"flick/internal/cardview"
@@ -20,44 +19,31 @@ import (
 // swipe rows delete decks, and its sheet holds the guide.
 
 // progress is a thin rounded track, filled green as far as frac.
-func progress(frac float64, label string, p palette) ui.Element {
-	return ui.ProgressBar(frac).Label(label).Style(style.Height(4), style.Radius(2), style.TextColor(p.accent), style.Background(p.track))
+func progress(c *ui.Context, frac float64, label string, p palette) ui.Element {
+	return ui.Progress(c, frac).Height(4).Radius(2).TextColor(p.accent).Background(p.track).Label(label)
 }
 
 // Study
 //------------------------------------------------------------------
 
-func (a *app) studyView() {
-	c := ui.Current()
-	// Locked, the system's back (Android's swipe from a screen edge)
-	// returns here at once (shell.go); iOS's swipe from the edge is the
-	// router's only while it slides pages.
-	ui.Watch(func() bool {
-		a.ver.Get()
-		return a.locked
-	}, func(locked, _ bool) {
-		if locked {
-			a.nav.Transition = ui.PageFade
-		} else {
-			a.nav.Transition = ui.PageAuto
-		}
-	})
-	ui.Shortcut(0, ui.KeySpace, a.on(a.flip))
-	ui.Shortcut(0, ui.KeyEnter, a.on(a.flip))
+func (a *app) studyView(c *ui.Context, p palette) {
+	c.OnWindowShortcut(0, ui.KeySpace, a.flip)
+	c.OnWindowShortcut(0, ui.KeyEnter, a.flip)
 	// The arrow keys answer as the swipes their way do.
+	keys := a.ways()
 	for _, d := range dirs {
-		ui.Shortcut(0, d.key(), a.on(func() {
+		c.OnWindowShortcut(0, d.key(), func() {
 			if a.locked {
 				c.Toast("已锁定")
 				return
 			}
-			a.rate(a.ways()[d])
-		}))
+			a.rate(keys[d])
+		})
 	}
-	ui.Shortcut(ui.Cmd, ui.KeyZ, a.on(a.undo))
-	ui.Shortcut(0, ui.KeyEscape, a.on(func() {
+	c.OnWindowShortcut(ui.Cmd, ui.KeyZ, a.undo)
+	c.OnWindowShortcut(0, ui.KeyEscape, func() {
 		switch {
-		case a.guide.Peek():
+		case a.guide:
 			a.closeGuide()
 		case a.touring:
 			a.endTour()
@@ -66,105 +52,99 @@ func (a *app) studyView() {
 		default:
 			a.back()
 		}
-	}))
-
-	studying := func() bool {
-		a.ver.Get()
-		return a.screen == screenStudy && !a.busy
+	})
+	// Locked, the system's back (Android's swipe from a screen edge) and
+	// the keys that go back return here at once (keepLocked); iOS's swipe
+	// from the edge is the router's only while it slides pages.
+	if a.locked {
+		a.nav.Transition = ui.TransitionFade
+	} else {
+		a.nav.Transition = ui.TransitionAuto
 	}
-	ui.Show(studying, func() {
-		// On a tablet the page keeps to a card's width, in the middle.
-		ui.Column().Style(fill, style.Align(style.Center)).Children(func() {
-			ui.Column().Style(grow, style.Width(style.Fill), style.MaxWidth(640)).Children(func() {
-				a.live(a.studyHeader)
-				ui.Column().Style(grow, style.Padding(16, pagePad, 26, pagePad)).Children(func() {
-					// The next card steps forward from behind the one that
-					// went; the summary takes the card's place at the end.
-					ui.DynamicOn(func() cardKey {
-						a.ver.Get()
-						dark := c.Theme().Dark
-						if a.card == nil {
-							return cardKey{dark: dark}
+
+	// On a tablet the page keeps to a card's width, in the middle.
+	ui.Column(c).Fill().AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).Basis(0).FillWidth().MaxWidth(640).Children(func() {
+			left := a.counts.Total()
+			// As the Articles header: a round button back, the deck and where the
+			// session is in the middle, undo and help in one gray pill.
+			ui.Row(c).Padding(16, pagePad, 0, pagePad).Gap(10).AlignItems(ui.Center).Children(func() {
+				if circle(c.Key("back"), iconBack, "返回", 40, p.fill, p).Clicked() {
+					a.back()
+				}
+				ui.Column(c).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Center).Gap(1).Children(func() {
+					ui.Text(c, a.deckName()).FontSize(14).FontWeight(600).SingleLine()
+					switch {
+					case a.cramMode:
+						ui.Textf(c, "记住 %d / %d", a.cramKnown, a.cramTotal).FontSize(12.5).FontWeight(500).FontFeatures("tnum").TextColor(p.sub)
+					case a.card != nil:
+						ui.Textf(c, "%d / %d", a.answered+1, a.answered+left).FontSize(12.5).FontWeight(500).FontFeatures("tnum").TextColor(p.sub)
+					}
+				})
+				ui.Row(c).Height(40).Radius(999).Background(p.fill).Padding(0, 4).Children(func() {
+					if a.card != nil {
+						star, label := iconStar, "收藏这张"
+						if a.card.Card.Starred {
+							star, label = iconStarFill, "取消收藏"
 						}
-						return cardKey{a.card.Card.ID, a.answered, dark}
-					}, func(k cardKey) {
-						if k.id == 0 {
-							a.doneView()
-							return
+						s := half(c.Key("star"), star, label, p).Bind(&a.pill[pillStar])
+						if a.card.Card.Starred {
+							s.TextColor(p.hard)
 						}
-						a.cardView()
+						if s.Clicked() {
+							on := !a.card.Card.Starred
+							a.setStarred(a.card.Card.ID, on)
+							a.card.Card.Starred = on
+						}
+					}
+					if !a.cramMode && half(c.Key("undo"), iconUndo, "撤销", p).Bind(&a.pill[pillUndo]).Clicked() {
+						a.undo()
+					}
+					if a.card != nil {
+						lock, label := iconUnlock, "锁定"
+						if a.locked {
+							lock, label = iconLock, "解锁"
+						}
+						l := half(c.Key("lock"), lock, label, p).Bind(&a.pill[pillLock])
+						if a.locked {
+							l.TextColor(p.accent)
+						}
+						if l.Clicked() {
+							a.setLocked(!a.locked)
+						}
+					}
+					half(c.Key("study-more"), iconDots, "更多", p).Bind(&a.pill[pillMore]).PopoverMenuButton(func(m *ui.Menu) {
+						if m.Item("怎么刷").Chosen() {
+							a.openGuide()
+						}
+						if m.Item("这些按钮是干嘛的").Disabled(a.card == nil).Chosen() {
+							a.startTour()
+						}
+						if m.Item("暂停这张（不再出现）").Disabled(a.card == nil).Chosen() {
+							a.suspendCurrent(c)
+						}
 					})
 				})
 			})
-		})
-	})
-	a.guideSheet("/study", func() bool { return true })
-	a.tourView()
-}
-
-// cardKey tells the cards of a session apart: a card seen again is
-// another.
-type cardKey struct {
-	id       int64
-	answered int
-	// dark makes the card again in the other theme's palette.
-	dark bool
-}
-
-// studyHeader is the top of the study page, as the Articles header: a
-// round button back, the deck and where the session is in the middle,
-// undo and help in one gray pill; and the session's progress under it.
-func (a *app) studyHeader(p palette) {
-	left := a.counts.Total()
-	ui.Row().Style(style.Padding(16, pagePad, 0, pagePad), style.Gap(10), style.Align(style.Center)).Children(func() {
-		circle(iconBack, "返回", 40, p.fill, p).OnClick(a.on(a.back))
-		ui.Column().Style(grow, style.MinWidth(0), style.Align(style.Center), style.Gap(1)).Children(func() {
-			ui.Text(a.deckName()).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
-			sub := style.Of(style.FontSize(12.5), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.sub))
+			frac := 0.0
 			switch {
-			case a.cramMode:
-				ui.Textf("记住 %d / %d", a.cramKnown, a.cramTotal).Style(sub)
-			case a.card != nil:
-				ui.Textf("%d / %d", a.answered+1, a.answered+left).Style(sub)
+			case a.cramMode && a.cramTotal > 0:
+				frac = float64(a.cramKnown) / float64(a.cramTotal)
+			case a.answered+left > 0:
+				frac = float64(a.answered) / float64(a.answered+left)
 			}
-		})
-		ui.Row().Style(style.Height(40), style.Radius(999), style.Background(p.fill), style.Padding(0, 4)).Children(func() {
-			if a.card != nil {
-				star, label, col := iconStar, "收藏这张", p.ink
-				if a.card.Card.Starred {
-					star, label, col = iconStarFill, "取消收藏", p.hard
+			progress(c, frac, "这次的进度", p).Margin(16, pagePad, 0, pagePad)
+			ui.Column(c).Grow(1).Basis(0).Padding(16, pagePad, 26, pagePad).Children(func() {
+				if a.card == nil {
+					a.doneView(c, p)
+					return
 				}
-				half(star, label, p).Ref(&a.pill[pillStar]).Style(style.TextColor(col)).OnClick(a.on(func() {
-					on := !a.card.Card.Starred
-					a.setStarred(a.card.Card.ID, on)
-					a.card.Card.Starred = on
-				}))
-			}
-			if !a.cramMode {
-				half(iconUndo, "撤销", p).Ref(&a.pill[pillUndo]).OnClick(a.on(a.undo))
-			}
-			if a.card != nil {
-				lock, label, col := iconUnlock, "锁定", p.ink
-				if a.locked {
-					lock, label, col = iconLock, "解锁", p.accent
-				}
-				half(lock, label, p).Ref(&a.pill[pillLock]).Style(style.TextColor(col)).OnClick(a.on(func() { a.setLocked(!a.locked) }))
-			}
-			half(iconDots, "更多", p).Ref(&a.pill[pillMore]).PopoverMenuButton(func(m *ui.Menu) {
-				m.Item("怎么刷").OnClick(a.on(a.openGuide))
-				m.Item("这些按钮是干嘛的").Disabled(a.card == nil).OnClick(a.on(a.startTour))
-				m.Item("暂停这张（不再出现）").Disabled(a.card == nil).OnClick(a.on(a.suspendCurrent))
+				a.cardView(c, p)
 			})
 		})
 	})
-	frac := 0.0
-	switch {
-	case a.cramMode && a.cramTotal > 0:
-		frac = float64(a.cramKnown) / float64(a.cramTotal)
-	case a.answered+left > 0:
-		frac = float64(a.answered) / float64(a.answered+left)
-	}
-	progress(frac, "这次的进度", p).Style(style.Margin(16, pagePad, 0, pagePad))
+	a.guideSheet(c, p)
+	a.tourView(c, p)
 }
 
 // deckName is the last part of the deck's name.
@@ -178,188 +158,127 @@ func (a *app) deckName() string {
 
 // cardView is the card: MyGo's Draggable moves it with the pointer and
 // throws it; snap sends it away in a rating's direction or back. It rests
-// flat, as the Articles cards do, and casts a shadow once picked up.
-func (a *app) cardView() {
-	p := a.pal()
-	m := a.ways()
-	// swipe is the way the card shows swiped, the answer it gives, and
-	// how far along it is toward giving it.
-	type swipe struct {
-		d     dir
-		r     library.Rating
-		along float32
+// on a soft shadow, which deepens as it is picked up.
+func (a *app) cardView(c *ui.Context, p palette) {
+	// The next card steps forward from behind the one that went.
+	card := ui.Column(c.Key(fmt.Sprint(a.card.Card.ID, a.answered))).Grow(1).Basis(0).Radius(28).Background(p.card).
+		Label("卡片").Bind(&a.cardBox).
+		Transition(ui.ElementTransition{Enter: &ui.Motion{Scale: 0.92, Y: 22, Opacity: 0}, Animation: &cardIn, Position: true})
+	// Locked, the card stays where it is: a tap still turns it over, but
+	// no drag answers it.
+	if a.locked && a.leaving == 0 {
+		card.Draggable(&a.offset, ui.DraggableOptions{Bounds: &ui.Rect{}, Rigid: true})
+	} else {
+		card.Cursor(ui.CursorGrab).Draggable(&a.offset, ui.DraggableOptions{Snap: a.snap})
 	}
-	swiped := func() swipe {
-		d, ok, along := swipeAt(a.shown.Get())
-		if !ok {
-			return swipe{}
-		}
-		return swipe{d, m[d], along}
+	m := a.ways()
+	d, swiped, along := swipeAt(card.DragOffset())
+	var r library.Rating
+	if swiped {
+		r = m[d]
 	}
 	// A tick on the phone as the drag goes far enough to answer, and again
 	// for another answer.
-	ui.Watch(func() library.Rating {
-		if sw := swiped(); sw.along >= 1 {
-			return sw.r
-		}
-		return 0
-	}, func(armed, _ library.Rating) {
-		if armed != 0 && armed != a.armed && a.leaving == 0 {
+	if armed := library.Rating(0); along >= 1 {
+		armed = r
+		if armed != a.armed && a.leaving == 0 {
 			mygo.Haptics.Selection()
 		}
 		a.armed = armed
-	})
-	// Gone: record it and bring the next as soon as it has left the card's
-	// place, without waiting for its spring to settle far away.
-	gone := func() {
-		if a.leaving != 0 && a.offset.Peek() == awayFor(m.dirOf(a.leaving)) {
-			a.commit()
-			a.bump()
-		}
+	} else {
+		a.armed = 0
 	}
-	ui.Watch(func() bool {
-		shown, _ := a.shown.Get(), a.offset.Get()
-		return a.cardBox.Valid() && offPlace(shown, a.cardBox.Bounds())
-	}, func(off, _ bool) {
-		if off {
-			gone()
-		}
-	})
-	ui.Column().Style(grow, style.Enter(style.Scale(0.92), style.Y(22), style.Opacity(0)),
-		ui.Animate(&ui.Transition{Animation: cardIn, Pose: true, Opacity: true, Position: true})).Children(func() {
-		// Locked, the card stays where it is: a tap still turns it over,
-		// but no drag answers it.
-		ui.DynamicOn(func() bool {
-			a.ver.Get()
-			return a.locked && a.leaving == 0
-		}, func(locked bool) {
-			opts := ui.DraggableOptions{Snap: a.snap, Shown: a.shown, OnSettle: func(ui.Point) { gone() }}
-			if locked {
-				opts = ui.DraggableOptions{Bounds: &ui.Rect{}, Rigid: true, Shown: a.shown}
-			}
-			card := ui.Column().Label("卡片").Ref(&a.cardBox).Draggable(a.offset, opts).
-				Style(grow, style.Radius(28), style.Background(p.card), style.Overflow(style.Clip),
-					style.When(!locked, style.Cursor(style.CursorGrab)),
-					// Flat at rest, as the Articles cards are; picked up, it
-					// casts a shadow.
-					style.Shadow(func() style.BoxShadow {
-						if a.shown.Get() == (ui.Point{}) {
-							return style.BoxShadow{Y: 0, Blur: 0, Spread: -8, Color: p.shade.Alpha(0)}
-						}
-						return style.BoxShadow{Y: 14, Blur: 34, Spread: -8, Color: p.shade}
-					}),
-					ui.Animate(&ui.Transition{Animation: ui.Snappy, Shadow: true}))
-			card.OnClick(a.on(a.flip))
-			// While it is swiped, the card's whole edge takes the colour of
-			// the answer it gives, stronger and thicker as it goes. The edge
-			// is painted over the card rather than set as its border: a
-			// border that thickens would lay the card's words out again in
-			// every frame of the drag.
-			card.DrawOver(func(pt *ui.Painter, box ui.Rect) {
-				d, ok, along := swipeAt(a.shown.Peek())
-				switch {
-				case ok:
-					r := m[d]
-					pt.Border(box, p.rating(r).Alpha(0.35+0.65*along), 2+2.5*along, 28)
-				case p.dark:
-					pt.Border(box, p.line, 1, 28)
-				}
-			})
-			ui.Effect(func() {
-				a.shown.Get()
-				card.Repaint()
-			})
-			card.Children(func() {
-				a.cardContent()
-				// While it moves: the answer it points at and when the card
-				// returns, in a solid pill by the edge it leaves, which stays
-				// on screen.
-				ui.DynamicOn(func() dir {
-					if sw := swiped(); sw.r != 0 {
-						return sw.d
-					}
-					return -1
-				}, func(d dir) {
-					if d < 0 || a.card == nil {
-						return
-					}
-					r := m[d]
-					// Absolute elements don't align themselves: a box along
-					// the edge centers the label.
-					var box ui.Element
-					switch d {
-					case dirUp:
-						box = ui.Row().Style(absolute, style.Bottom(22), style.Left(0), style.Right(0), style.Justify(style.Center))
-					case dirDown:
-						box = ui.Row().Style(absolute, style.Top(22), style.Left(0), style.Right(0), style.Justify(style.Center))
-					case dirLeft:
-						box = ui.Column().Style(absolute, style.Right(18), style.Top(0), style.Bottom(0), style.Justify(style.Center))
-					case dirRight:
-						box = ui.Column().Style(absolute, style.Left(18), style.Top(0), style.Bottom(0), style.Justify(style.Center))
-					}
-					label := a.card.Previews[r-1].Label
-					box.Style(style.Opacity(func() float32 { return 0.55 + 0.45*swiped().along })).Children(func() {
-						ui.Row().Style(style.Height(38), style.PaddingX(16), style.Gap(6), style.Radius(999), style.Align(style.Center),
-							style.Background(p.rating(r)), style.Shadow(style.BoxShadow{Y: 6, Blur: 16, Spread: -6, Color: p.rating(r).Alpha(0.6)})).
-							Children(func() {
-								ui.Text(r.Label()).Style(style.FontSize(16), style.FontWeight(700), style.TextColor(p.onRating(r)), style.SingleLine(true))
-								ui.Text(label).Style(style.FontSize(15), style.FontWeight(600), style.TextColor(p.onRating(r)), style.FontFeatures("tnum"), style.SingleLine(true))
-							})
-					})
-				})
-			})
-		})
-	})
-}
-
-// cardContent is what the card holds, centered in it. It doesn't scroll,
-// so that every drag up or down answers, on a phone too: pictures shrink
-// to leave the words room, by how tall the card is.
-func (a *app) cardContent() {
-	box := a.cardBox.Size()
-	imgMax := func() float32 {
-		a.ver.Get()
+	lifted := float32(0)
+	if card.DragOffset() != (ui.Point{}) {
+		lifted = 1
+	}
+	// Flat at rest, as the Articles cards are; picked up, it casts a
+	// shadow.
+	lift := card.AnimateTo("lift", lifted, ui.Snappy)
+	card.Shadow(0, 14*lift, 34*lift, -8, p.shade.Alpha(lift))
+	// While it is swiped, the card's whole edge takes the colour of the
+	// answer it gives, stronger and thicker as it goes.
+	// The edge is painted over the card rather than set as its border: a
+	// border that thickens would lay the card's words out again in every
+	// frame of the drag.
+	edge, edgeW := ui.Transparent, float32(0)
+	switch {
+	case r != 0:
+		edge, edgeW = p.rating(r).Alpha(0.35+0.65*along), 2+2.5*along
+	case p.dark:
+		edge, edgeW = p.line, 1
+	}
+	if edgeW > 0 {
+		card.DrawOver(func(pt *ui.Painter, box ui.Rect) { pt.Stroke(box, edge, 28, edgeW) })
+	}
+	// What the card holds is centered in it. It doesn't scroll, so that
+	// every drag up or down answers, on a phone too: pictures shrink to
+	// leave the words room, by how tall the card was last frame.
+	inner := a.cardBox.Bounds(c).H - 2
+	a.imgMax = 260
+	if inner > 0 {
 		share := float32(0.42)
 		if a.flipped {
 			share = 0.3
 		}
-		inner := box.Get().Height - 2
-		if inner <= 0 {
-			return 260
-		}
-		return min(260, max(80, inner*share))
+		a.imgMax = min(260, max(80, inner*share))
 	}
-	ui.Column().Style(grow, style.Padding(30, 26), style.Gap(14), centered).Children(func() {
-		a.live(func(p palette) {
-			if a.card == nil {
-				return
-			}
+	card.Clip()
+	card.Children(func() {
+		col := ui.Column(c).Grow(1).Basis(0).Padding(30, 26).Gap(14).AlignItems(ui.Center).Justify(ui.Center)
+		col.Children(func() {
 			if a.cardErr != "" {
-				ui.Text("这张卡片显示不了："+a.cardErr).Style(style.TextColor(p.again), style.Wrap(true))
+				ui.Text(c, "这张卡片显示不了："+a.cardErr).TextColor(p.again).Wrap()
 				return
 			}
-			ui.Column().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
-				a.blocks("q", a.card.Question.Blocks, imgMax, p)
-			})
-		})
-		// The answer comes up into place under the question.
-		ui.Show(func() bool {
-			a.ver.Get()
-			return a.flipped && a.card != nil && a.cardErr == ""
-		}, func() {
-			ui.Column().Style(style.Gap(14), style.Align(style.Center),
-				style.Enter(style.Y(14), style.Opacity(0)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true, Opacity: true})).
-				Children(func() {
-					a.live(func(p palette) {
-						if a.card == nil {
-							return
-						}
-						ui.Box().Style(style.Height(1), style.Width(56), style.Background(p.line), style.Margin(6, 0))
-						a.blocks("a", library.AnswerOnly(a.card.Answer.Blocks), imgMax, p)
+			// The question glides up as the answer comes in under it.
+			ui.Column(c.Key("question")).Gap(14).AlignItems(ui.Center).
+				Transition(ui.ElementTransition{Position: true, Animation: &ui.Snappy}).
+				Children(func() { a.blocks(c, "q", a.card.Question.Blocks, p) })
+			if a.flipped {
+				// The answer comes up into place under the question.
+				ui.Column(c.Key("answer")).Gap(14).AlignItems(ui.Center).
+					Transition(ui.ElementTransition{Enter: &ui.Motion{Y: 14, Opacity: 0}, Animation: &ui.Snappy}).
+					Children(func() {
+						ui.Box(c).Height(1).Width(56).Background(p.line).Margin(6, 0)
+						a.blocks(c, "a", library.AnswerOnly(a.card.Answer.Blocks), p)
 					})
-				})
+			}
 		})
+		// While it moves: the answer it points at and when the card returns,
+		// in a solid pill by the edge it leaves, which stays on screen.
+		if r != 0 {
+			// Absolute elements don't align themselves: a box along the edge
+			// centers the label.
+			var box ui.Element
+			switch d {
+			case dirUp:
+				box = ui.Row(c).Absolute().Bottom(22).Left(0).Right(0).Justify(ui.Center)
+			case dirDown:
+				box = ui.Row(c).Absolute().Top(22).Left(0).Right(0).Justify(ui.Center)
+			case dirLeft:
+				box = ui.Column(c).Absolute().Right(18).Top(0).Bottom(0).Justify(ui.Center)
+			case dirRight:
+				box = ui.Column(c).Absolute().Left(18).Top(0).Bottom(0).Justify(ui.Center)
+			}
+			box.Opacity(0.55 + 0.45*along).Children(func() {
+				ui.Row(c).Height(38).PaddingX(16).Gap(6).Radius(999).AlignItems(ui.Center).Background(p.rating(r)).
+					Shadow(0, 6, 16, -6, p.rating(r).Alpha(0.6)).Children(func() {
+					ui.Text(c, r.Label()).FontSize(16).FontWeight(700).TextColor(p.onRating(r)).SingleLine()
+					ui.Text(c, a.card.Previews[r-1].Label).FontSize(15).FontWeight(600).TextColor(p.onRating(r)).FontFeatures("tnum").SingleLine()
+				})
+			})
+		}
 	})
+	if card.Clicked() {
+		a.flip()
+	}
+	// Gone: record it and bring the next.
+	// Gone: record it and bring the next as soon as it has left the card's
+	// place, without waiting for its spring to settle far away.
+	if a.leaving != 0 && a.offset == awayFor(m.dirOf(a.leaving)) && (offPlace(card.DragOffset(), a.cardBox.Bounds(c)) || !card.Transitioning()) {
+		a.commit(c)
+	}
 }
 
 // offPlace reports whether a card moved by d has left its place, of the
@@ -375,59 +294,63 @@ func offPlace(d ui.Point, r ui.Rect) bool {
 //------------------------------------------------------------------
 
 // blocks draws a side of a card: the question in the serif, larger.
-// Pictures are at most imgMax tall.
-func (a *app) blocks(side string, blocks []cardview.Block, imgMax func() float32, p palette) {
+func (a *app) blocks(c *ui.Context, side string, blocks []cardview.Block, p palette) {
 	base := float32(20)
 	if side == "q" {
 		base = 30
 	}
 	for i, b := range blocks {
-		k := fmt.Sprint(side, i)
+		k := c.Key(fmt.Sprint(side, i))
 		switch b.Kind {
 		case cardview.Paragraph:
 			spans := make([]ui.Span, len(b.Spans))
 			for j, s := range b.Spans {
 				spans[j] = a.span(p, s, base*b.Scale)
+				if side == "q" {
+					spans[j].Font = serif
+				}
 			}
-			t := ui.Spans(spans).Key(k).Style(style.FontSize(base*b.Scale), style.TextAlign(style.Center), style.Wrap(true))
+			t := ui.RichText(k, spans...).FontSize(base * b.Scale).TextAlign(ui.Center).Wrap()
 			if side == "q" {
-				t.Style(style.Font(serif))
+				t.Font(serif)
 			}
 		case cardview.Image:
 			if bm := a.bitmap(b.Src); bm != nil {
-				ui.Image(bm).Fit(ui.Contain).Key(k).
-					Style(style.MaxWidth(style.Percent(100)), style.MaxHeight(imgMax), style.Radius(12))
+				ui.Image(k, bm).MaxWidthPercent(100).MaxHeight(max(a.imgMax, 80)).Fit(ui.Contain).Radius(12)
 			}
 		case cardview.Sound:
 			src := b.Src
-			ui.ButtonBase().Key(k).Label("播放 "+src).
-				Style(size(40), style.Radius(20), centered, style.TextColor(p.ink), respond(p.raised, p.raised.MixOklab(p.ink, 0.07), 0.9)).
-				OnClick(func() { a.play(src) }).
-				Children(func() { ui.Icon(iconSound).Style(size(18)) })
+			snd := ui.ButtonBase(k).Size(40, 40).Radius(20).Center().TextColor(p.ink).Label("播放 " + src)
+			respond(snd, p.raised, p.raised.MixOklab(p.ink, 0.07), 0.9)
+			snd.Children(func() { ui.Icon(c, iconSound).Size(18, 18) })
+			if snd.Clicked() {
+				a.play(src)
+			}
 		case cardview.Rule:
-			ui.Box().Key(k).Style(style.Height(1), style.Width(56), style.Background(p.line), style.Margin(6, 0))
+			ui.Box(k).Height(1).Width(56).Background(p.line).Margin(6, 0)
 		}
 	}
 }
 
 func (a *app) span(p palette, s cardview.Span, size float32) ui.Span {
-	attrs := []style.Attr{style.Italic(s.Italic), style.Underline(s.Underline), style.Strikethrough(s.Strikethrough)}
+	out := ui.Span{Text: s.Text, Italic: s.Italic, Underline: s.Underline, Strikethrough: s.Strikethrough}
 	if s.Bold {
-		attrs = append(attrs, style.FontWeight(600))
+		out.Weight = 600
 	}
 	if s.Small {
-		attrs = append(attrs, style.FontSize(size*0.6))
+		out.Size = size * 0.6
 	}
 	if col, ok := cssColor(s.Color); ok {
-		attrs = append(attrs, style.TextColor(col))
+		out.Color = col
 	}
 	if s.Muted {
-		attrs = append(attrs, style.TextColor(p.sub))
+		out.Color = p.sub
 	}
 	if s.Cloze {
-		attrs = append(attrs, style.TextColor(p.accent), style.FontWeight(600))
+		out.Color = p.accent
+		out.Weight = 600
 	}
-	return ui.Span{Text: s.Text, Style: style.Of(attrs...)}
+	return out
 }
 
 var namedColors = map[string]string{
@@ -440,17 +363,17 @@ var namedColors = map[string]string{
 // cssColor reads the colors cards use: #rgb, #rrggbb and common names.
 // Black and white, which cards set for Anki's light theme, are left to the
 // theme, so that they show in dark mode.
-func cssColor(s string) (style.Color, bool) {
+func cssColor(s string) (ui.Color, bool) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	if hex, ok := namedColors[s]; ok {
 		s = hex
 	}
 	switch s {
 	case "", "#000", "#000000", "#fff", "#ffffff", "black", "white", "inherit", "initial", "currentcolor":
-		return style.Color{}, false
+		return ui.Color{}, false
 	}
 	if strings.HasPrefix(s, "#") && (len(s) == 4 || len(s) == 7) {
-		return style.Hex(s), true
+		return ui.Hex(s), true
 	}
-	return style.Color{}, false
+	return ui.Color{}, false
 }

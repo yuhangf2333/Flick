@@ -1,9 +1,6 @@
 package main
 
-import (
-	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
-)
+import "github.com/egoist/mygo/ui"
 
 // Line icons for the chrome on a 24-point grid, drawn by ui.Icon in the
 // text's colour: a 1.75-point stroke, and the play mark filled.
@@ -55,9 +52,9 @@ func boldIcon(paths string) *ui.SVG {
 // iconButton is a borderless round button holding a line icon, named for
 // screen readers: a soft circle shows under the pointer, and it gives a
 // little as it is pressed.
-func iconButton(s *ui.SVG, label string, p palette) ui.Element {
-	b := ui.ButtonBase().Style(size(38)).Style(style.Radius(19), style.Align(style.Center), style.Justify(style.Center), style.TextColor(p.ink)).Label(label).Tooltip(label)
-	b.Style(respond(style.Transparent, p.press, 0.88))
-	b.Children(func() { ui.Icon(s).Style(size(20)) })
+func iconButton(c *ui.Context, s *ui.SVG, label string, p palette) ui.Element {
+	b := ui.ButtonBase(c).Size(38, 38).Radius(19).Center().TextColor(p.ink).Label(label).Tooltip(label)
+	respond(b, ui.Transparent, p.press, 0.88)
+	b.Children(func() { ui.Icon(c, s).Size(20, 20) })
 	return b
 }

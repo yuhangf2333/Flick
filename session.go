@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"flick/internal/library"
@@ -90,7 +89,7 @@ func (a *app) startCram() {
 	a.deck = library.Deck{Name: "收藏的词"}
 	a.session = session{started: time.Now()}
 	a.answered = 0
-	a.guide.Set(a.lib.Setting(guideSeen) != "1")
+	a.guide, a.guideStart = a.lib.Setting(guideSeen) != "1", time.Time{}
 	if a.nav.Path() != "/study" {
 		a.nav.Push("/study")
 	}
@@ -102,9 +101,7 @@ func (a *app) startCram() {
 
 // loadCram shows the card on top of the pile.
 func (a *app) loadCram() {
-	a.flipped, a.leaving, a.cardErr = false, 0, ""
-	a.offset.Set(ui.Point{})
-	a.shown.Set(ui.Point{})
+	a.flipped, a.offset, a.leaving, a.cardErr = false, ui.Point{}, 0, ""
 	a.shownAt = time.Now()
 	a.counts = library.QueueCounts{Review: len(a.cram)}
 	if len(a.cram) == 0 {
@@ -120,7 +117,7 @@ func (a *app) loadCram() {
 		return
 	}
 	a.card = &library.StudyCard{Card: d.Card, Question: d.Question, Answer: d.Answer, Previews: cramPreviews}
-	if !a.guide.Peek() {
+	if !a.guide {
 		a.playFirst(d.Question.Blocks)
 	}
 }
@@ -147,85 +144,89 @@ func (a *app) commitCram(r library.Rating, taken time.Duration) {
 
 // doneView ends a session: a green check that springs in, what the round
 // did, counted up, and where to go next.
-func (a *app) doneView() {
-	// The figures count up from nothing as the page shows.
-	countUp := func(to float32) *ui.Animated {
-		return ui.Keyframes([]ui.Keyframe{{Value: 0}, {At: 900 * time.Millisecond, Value: to, Ease: ui.EaseOut}})
+func (a *app) doneView(c *ui.Context, p palette) {
+	// The figures count up from nothing the first frame they show.
+	first := !a.doneShown
+	if first {
+		a.doneShown = true
+		c.Invalidate()
 	}
-	n, m := countUp(float32(a.answered)), countUp(float32(a.session.taken().Minutes()))
-	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		a.live(func(p palette) {
-			title, line := "今天没有了", "这个牌组今天的词都刷过了"
-			switch {
-			case a.cramMode && a.answered > 0:
-				title, line = "收藏的词过完了", fmt.Sprintf("%d 个词，全都记住了", a.cramTotal)
-			case a.answered > 0:
-				title, line = "这一轮刷完了", "今天的词都刷过了，明天见"
+	count := func(e ui.Element, key string, to float64) float64 {
+		if first {
+			return float64(e.Jump(key, 0))
+		}
+		return float64(e.AnimateTo(key, float32(to), ui.Animation{Duration: 900 * time.Millisecond, Ease: ui.EaseOut}))
+	}
+	title, line := "今天没有了", "这个牌组今天的词都刷过了"
+	switch {
+	case a.cramMode && a.answered > 0:
+		title, line = "收藏的词过完了", fmt.Sprintf("%d 个词，全都记住了", a.cramTotal)
+	case a.answered > 0:
+		title, line = "这一轮刷完了", "今天的词都刷过了，明天见"
+	}
+	ui.Scroll(c).Fill().Children(func() {
+		ui.Column(c).Padding(36, 0, 24, 0).AlignItems(ui.Center).Children(func() {
+			ui.Box(c.Key("done-check")).Size(84, 84).Radius(42).Center().Background(p.accent).
+				Transition(ui.ElementTransition{Enter: &ui.Motion{Scale: 0.3, Opacity: 0}, Animation: &ui.Bouncy}).
+				Children(func() {
+					ui.Row(c).TextColor(p.onAccent).Children(func() { ui.Icon(c, iconCheck).Size(40, 40) })
+				})
+			ui.Text(c, title).FontSize(24).FontWeight(700).LetterSpacing(-0.4).Margin(18, 0, 0, 0)
+			ui.Text(c, line).FontSize(14).TextColor(p.sub).Margin(6, 0, 0, 0)
+		})
+		if a.answered > 0 {
+			a.summaryCard(c, p, count)
+		}
+		ui.Column(c).AlignItems(ui.Center).Gap(10).Margin(22, 0, 0, 0).Children(func() {
+			if primary(c.Key("done-back"), nil, "回到首页", p).Clicked() {
+				a.back()
 			}
-			ui.Column().Style(style.Padding(36, 0, 24, 0), style.Align(style.Center)).Children(func() {
-				ui.Box().Style(size(84), style.Radius(42), centered, style.Background(p.accent),
-					entering(style.Enter(style.Scale(0.3), style.Opacity(0)), ui.Animate(&ui.Transition{Animation: ui.Bouncy, Pose: true, Opacity: true}))).
-					Children(func() {
-						ui.Row().Style(style.TextColor(p.onAccent)).Children(func() { ui.Icon(iconCheck).Style(size(40)) })
-					})
-				ui.Text(title).Style(style.FontSize(24), style.FontWeight(700), style.LetterSpacing(-0.4), style.Margin(18, 0, 0, 0))
-				ui.Text(line).Style(style.FontSize(14), style.TextColor(p.sub), style.Margin(6, 0, 0, 0))
-			})
-			if a.answered > 0 {
-				a.summaryCard(p, n, m)
-			}
-			ui.Column().Style(style.Align(style.Center), style.Gap(10), style.Margin(22, 0, 0, 0)).Children(func() {
-				primary(nil, "回到首页", p).OnClick(a.on(a.back))
-				if k := len(a.starredIDs()); k > 0 {
-					label := fmt.Sprintf("复习收藏的 %d 个词", k)
-					if a.cramMode {
-						label = "再过一遍收藏的词"
-					}
-					soft(iconStar, label, "", p).OnClick(a.on(a.startCram))
+			if n := len(a.starredIDs()); n > 0 {
+				label := fmt.Sprintf("复习收藏的 %d 个词", n)
+				if a.cramMode {
+					label = "再过一遍收藏的词"
 				}
-			})
+				if soft(c.Key("done-cram"), iconStar, label, "", p).Clicked() {
+					a.startCram()
+				}
+			}
 		})
 	})
 }
 
-// entering is attrs when the element comes in for the first time, and
-// nothing when live makes it again.
-func entering(attrs ...style.Attr) style.Attr {
-	if stale {
-		return style.Of()
-	}
-	return style.Of(attrs...)
-}
-
 // summaryCard is the round's figures on a gray card: how many words and
 // how long, and the answers as one bar in their swipes' colours.
-func (a *app) summaryCard(p palette, n, m *ui.Animated) {
+func (a *app) summaryCard(c *ui.Context, p palette, count func(ui.Element, string, float64) float64) {
 	by := a.session.ratings()
-	card(p).Style(style.Padding(18, 18, 18, 18), style.Margin(26, 0, 0, 0),
-		entering(style.Enter(style.Y(18), style.Opacity(0)),
-			ui.Animate(&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Bounce: 0.1}, Delay: 120 * time.Millisecond}, Pose: true, Opacity: true}))).
+	minutes := a.session.taken().Minutes()
+	card(c, p).Padding(18, 18, 18, 18).Margin(26, 0, 0, 0).
+		Transition(ui.ElementTransition{Enter: &ui.Motion{Y: 18, Opacity: 0}, Animation: &ui.Animation{Spring: ui.SpringOptions{Bounce: 0.1}, Delay: 120 * time.Millisecond}}).
 		Children(func() {
-			ui.Row().Style(style.Align(style.End)).Children(func() {
-				ui.Row().Style(style.Align(style.Baseline), style.Gap(4), style.Grow(1)).Children(func() {
-					ui.Text(func() string { return fmt.Sprint(int(math.Round(float64(n.Get())))) }).Style(style.Font(pixel), style.FontSize(40), style.LineHeight(1.1))
-					ui.Text("个词").Style(style.FontSize(14), style.FontWeight(500), style.TextColor(p.subtle))
+			ui.Row(c).AlignItems(ui.End).Children(func() {
+				n := ui.Row(c).AlignItems(ui.Baseline).Gap(4).Grow(1)
+				v := count(n, "n", float64(a.answered))
+				n.Children(func() {
+					ui.Textf(c, "%d", int(math.Round(v))).Font(pixel).FontSize(40).LineHeight(1.1)
+					ui.Text(c, "个词").FontSize(14).FontWeight(500).TextColor(p.subtle)
 				})
-				ui.Column().Style(style.Align(style.End), style.Gap(2)).Children(func() {
-					ui.Text(func() string { return minutesText(float64(m.Get())) }).Style(style.FontSize(17), style.FontWeight(700), style.FontFeatures("tnum"))
-					ui.Text("用时").Style(style.FontSize(12), style.TextColor(p.sub))
+				t := ui.Column(c).AlignItems(ui.End).Gap(2)
+				m := count(t, "m", minutes)
+				t.Children(func() {
+					ui.Text(c, minutesText(m)).FontSize(17).FontWeight(700).FontFeatures("tnum")
+					ui.Text(c, "用时").FontSize(12).TextColor(p.sub)
 				})
 			})
-			ui.Row().Style(style.Gap(3.3), style.Margin(16, 0, 0, 0)).Children(func() {
+			ui.Row(c).Gap(3.3).Margin(16, 0, 0, 0).Children(func() {
 				for _, r := range []library.Rating{library.Good, library.Easy, library.Hard, library.Again} {
-					k := by[r-1]
-					if k == 0 {
+					n := by[r-1]
+					if n == 0 {
 						continue
 					}
-					ui.Column().Key(int(r)).Style(style.Grow(float32(k)), style.Basis(0), style.MinWidth(40)).Children(func() {
-						ui.Row().Style(style.Height(28), style.Radius(8), style.Background(p.rating(r)), style.Padding(0, 8, 0, 8), style.Align(style.Center)).Children(func() {
-							ui.Textf("%d", k).Style(style.FontSize(11), style.FontWeight(700), style.TextColor(p.onAccent), style.FontFeatures("tnum"))
+					ui.Column(c.Key(int(r))).Grow(float32(n)).Basis(0).MinWidth(40).Children(func() {
+						ui.Row(c).Height(28).Radius(8).Background(p.rating(r)).PaddingX(8).AlignItems(ui.Center).Children(func() {
+							ui.Textf(c, "%d", n).FontSize(11).FontWeight(700).TextColor(p.onAccent).FontFeatures("tnum")
 						})
-						ui.Text(r.Label()).Style(style.FontSize(11), style.TextColor(p.subtle), style.Margin(6, 0, 0, 2))
+						ui.Text(c, r.Label()).FontSize(11).TextColor(p.subtle).Margin(6, 0, 0, 2)
 					})
 				}
 			})
@@ -234,8 +235,8 @@ func (a *app) summaryCard(p palette, n, m *ui.Animated) {
 					a.doneAll, a.doneFor = a.lib.Progress(nil, time.Now()), a.answered+1
 				}
 				all := a.doneAll
-				ui.Textf("今天一共刷了 %d 个 · 连续 %d 天", all.StudiedToday, all.StreakDays).
-					Style(style.FontSize(12.5), style.TextColor(p.sub), style.FontFeatures("tnum"), style.Margin(14, 0, 0, 0))
+				ui.Textf(c, "今天一共刷了 %d 个 · 连续 %d 天", all.StudiedToday, all.StreakDays).
+					FontSize(12.5).TextColor(p.sub).FontFeatures("tnum").Margin(14, 0, 0, 0)
 			}
 		})
 }

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"flick/internal/library"
@@ -23,47 +22,47 @@ import (
 const sampleDays = 10
 
 // memoryPage is FSRS-6's page.
-func (a *app) memoryPage(p palette) {
-	a.fsrsSettings(p)
-	a.stepsSettings(p)
+func (a *app) memoryPage(c *ui.Context, p palette) {
+	a.fsrsSettings(c, p)
+	a.stepsSettings(c, p)
 }
 
 // samples is what each answer gives: a row for a new word, one for a word
 // last seen sampleDays ago and due today.
-func (a *app) samples(p palette) {
+func (a *app) samples(c *ui.Context, p palette) {
 	fresh, due := a.lib.SamplePreviews(time.Now(), sampleDays)
-	card(p).Style(s.Padding(6, 16), s.Margin(12, 0, 0, 0)).Children(func() {
+	card(c.Key("samples"), p).Padding(6, 16).Margin(12, 0, 0, 0).Children(func() {
 		row := func(key, name string, pv [4]library.Preview) {
-			ui.Row().Key(key).Style(s.Height(58), s.Align(s.Center)).Children(func() {
-				ui.Text(name).Style(s.FontSize(14), s.FontWeight(600), s.Width(78), s.SingleLine(true))
+			ui.Row(c.Key(key)).Height(58).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, name).FontSize(14).FontWeight(600).Width(78).SingleLine()
 				for _, r := range []library.Rating{library.Again, library.Hard, library.Good, library.Easy} {
-					ui.Column().Key(fmt.Sprint(key, r)).Style(s.Grow(1), s.Basis(0), s.Align(s.Center), s.Gap(2)).Children(func() {
-						ui.Text(r.Label()).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.rating(r)))
-						ui.Text(pv[r-1].Label).Style(s.FontSize(14.5), s.FontWeight(600), s.FontFeatures("tnum"), s.SingleLine(true))
+					ui.Column(c.Key(fmt.Sprint(key, r))).Grow(1).Basis(0).AlignItems(ui.Center).Gap(2).Children(func() {
+						ui.Text(c, r.Label()).FontSize(12).FontWeight(600).TextColor(p.rating(r))
+						ui.Text(c, pv[r-1].Label).FontSize(14.5).FontWeight(600).FontFeatures("tnum").SingleLine()
 					})
 				}
 			})
 		}
 		row("new", "新词", fresh)
-		rule(p)
+		rule(c, p)
 		row("due", fmt.Sprintf("隔 %d 天", sampleDays), due)
 	})
 }
 
 // subPage is a page over the settings: a bar with the way back and the
 // title, and what it holds, scrolling.
-func (a *app) subPage(title string, body func(p palette)) {
-	ui.Column().Style(fill, s.Align(s.Center)).Children(func() {
-		ui.Column().Style(grow, s.Width(s.Fill), s.MaxWidth(pageWidth)).Children(func() {
-			a.live(func(p palette) {
-				ui.Row().Style(s.Padding(16, pagePad, 0, pagePad), s.Gap(10), s.Align(s.Center)).Children(func() {
-					circle(iconBack, "返回", 40, p.fill, p).OnClick(a.nav.Back)
-					ui.Text(title).Style(s.FontSize(16), s.FontWeight(600), grow, s.TextAlign(s.Center), s.SingleLine(true))
-					ui.Box().Style(size(40))
-				})
+func (a *app) subPage(c *ui.Context, p palette, title string, body func()) {
+	ui.Column(c).Fill().AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).Basis(0).FillWidth().MaxWidth(pageWidth).Children(func() {
+			ui.Row(c).Padding(16, pagePad, 0, pagePad).Gap(10).AlignItems(ui.Center).Children(func() {
+				if circle(c.Key("settings-back"), iconBack, "返回", 40, p.fill, p).Clicked() {
+					a.nav.Back()
+				}
+				ui.Text(c, title).FontSize(16).FontWeight(600).Grow(1).Basis(0).TextAlign(ui.Center).SingleLine()
+				ui.Box(c).Size(40, 40)
 			})
-			ui.ScrollView().Style(grow).Children(func() {
-				ui.Column().Style(s.Padding(6, pagePad, 32, pagePad)).Children(func() { a.live(body) })
+			ui.Scroll(c).Grow(1).Basis(0).Children(func() {
+				ui.Column(c).Padding(6, pagePad, 32, pagePad).Children(body)
 			})
 		})
 	})
@@ -71,13 +70,13 @@ func (a *app) subPage(title string, body func(p palette)) {
 
 // stepsSettings are the learning and relearning steps and the longest
 // interval.
-func (a *app) stepsSettings(p palette) {
-	group(p, "步骤", func() {
-		a.textRow(p, "新词步骤", "learn_steps", "无")
-		rule(p)
-		a.textRow(p, "重学步骤", "relearn_steps", "无")
-		rule(p)
-		a.maxIntervalRow(p)
+func (a *app) stepsSettings(c *ui.Context, p palette) {
+	group(c, p, "步骤", func() {
+		a.textRow(c, p, "新词步骤", "learn_steps", "无")
+		rule(c, p)
+		a.textRow(c, p, "重学步骤", "relearn_steps", "无")
+		rule(c, p)
+		a.maxIntervalRow(c, p)
 	})
 }
 
@@ -114,32 +113,31 @@ func stepsText(steps []time.Duration) string {
 }
 
 // textRow is a setting of gaps, edited as text at the end of its row.
-func (a *app) textRow(p palette, name, key, empty string) {
-	settingRow(p, name, "", func() {
-		a.textBox(p, name, key, empty).Style(s.Width(170), s.TextAlign(s.End))
+func (a *app) textRow(c *ui.Context, p palette, name, key, empty string) {
+	settingRow(c, p, name, "", func() {
+		a.textBox(c, p, name, key, empty).Width(170).TextAlign(ui.End)
 	})
 }
 
 // textBox edits gaps as text, "1分钟 10分钟" or "1m 10m"; what doesn't read
 // shows red and isn't kept.
-func (a *app) textBox(p palette, name, key, empty string) ui.Element {
+func (a *app) textBox(c *ui.Context, p palette, name, key, empty string) ui.Element {
 	if a.drafts == nil {
 		a.drafts = map[string]string{}
 	}
-	draft := ui.NewSignal(a.draftOf(key))
-	in := ui.TextInput(draft).Placeholder(empty).OnChange(func() {
-		a.drafts[key] = draft.Peek()
-		if steps, err := library.ParseSteps(draft.Peek()); err == nil {
-			a.saveQuietly(key, library.FormatSteps(steps))
-			a.typed.Set(a.typed.Peek() + 1)
+	draft := a.draftOf(key)
+	_, err := library.ParseSteps(draft)
+	in := ui.TextInput(c.Key("in-"+key), &draft).Placeholder(empty).Label(name).FontSize(14)
+	if err != nil {
+		in.TextColor(p.again)
+	}
+	if in.Changed() {
+		a.drafts[key] = draft
+		if steps, err := library.ParseSteps(draft); err == nil {
+			a.save(key, library.FormatSteps(steps))
 		}
-	})
-	return in.Key("in-"+key).Label(name).Style(s.FontSize(14), s.TextColor(func() s.Color {
-		if _, err := library.ParseSteps(draft.Get()); err != nil {
-			return p.again
-		}
-		return p.ink
-	}))
+	}
+	return in
 }
 
 var maxIntervals = []struct {
@@ -148,7 +146,7 @@ var maxIntervals = []struct {
 }{{30, "1 个月"}, {90, "3 个月"}, {180, "半年"}, {365, "1 年"}, {1095, "3 年"}, {3650, "10 年"}, {36500, "100 年"}}
 
 // maxIntervalRow chooses the longest interval from a menu.
-func (a *app) maxIntervalRow(p palette) {
+func (a *app) maxIntervalRow(c *ui.Context, p palette) {
 	cur, _ := strconv.Atoi(a.lib.Setting("max_interval"))
 	label := fmt.Sprintf("%d 天", cur)
 	for _, m := range maxIntervals {
@@ -156,16 +154,18 @@ func (a *app) maxIntervalRow(p palette) {
 			label = m.name
 		}
 	}
-	settingRow(p, "最长间隔", "", func() {
-		b := ui.ButtonBase().Key("max-interval").Label("最长间隔 "+label).
-			Style(s.Height(34), s.PaddingX(14), s.Gap(6), s.Radius(17), s.Align(s.Center), respond(p.raised, p.raised.MixOklab(p.ink, 0.06), 0.96))
+	settingRow(c, p, "最长间隔", "", func() {
+		b := ui.ButtonBase(c.Key("max-interval")).Height(34).PaddingX(14).Gap(6).Radius(17).AlignItems(ui.Center).Label("最长间隔 " + label)
+		respond(b, p.raised, p.raised.MixOklab(p.ink, 0.06), 0.96)
 		b.Children(func() {
-			ui.Text(label).Style(s.FontSize(14), s.FontWeight(600))
-			ui.Row().Style(s.TextColor(p.sub)).Children(func() { ui.Icon(iconChevron).Style(size(13)) })
+			ui.Text(c, label).FontSize(14).FontWeight(600)
+			ui.Row(c).TextColor(p.sub).Children(func() { ui.Icon(c, iconChevron).Size(13, 13) })
 		})
 		b.PopoverMenuButton(func(m *ui.Menu) {
 			for _, o := range maxIntervals {
-				m.Item(o.name).Checked(o.days == cur).OnClick(a.on(func() { a.save("max_interval", strconv.Itoa(o.days)) }))
+				if m.Item(o.name).Checked(o.days == cur).Chosen() {
+					a.save("max_interval", strconv.Itoa(o.days))
+				}
 			}
 		})
 	})

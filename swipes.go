@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
@@ -157,108 +156,106 @@ func (a *app) setSwipes(m swipeMap) {
 // swipeSettings is the 滑动方向 page: the card with each way's answer by
 // its edge, a tap on one choosing another; the presets, as a list with a
 // small cross of their colours; and the demo.
-func (a *app) swipeSettings(p palette) {
-	c := ui.Current()
+func (a *app) swipeSettings(c *ui.Context, p palette) {
 	m := a.ways()
-	card(p).Style(style.Padding(10), style.Margin(14, 0, 0, 0)).Children(func() {
-		ui.Column().Style(style.Radius(18), style.Background(p.raised), style.Padding(18, 8), style.Align(style.Center), style.Gap(12)).Children(func() {
-			a.swipeChoice(p, m, dirUp)
-			ui.Row().Style(style.Align(style.Center), style.Gap(12)).Children(func() {
-				a.swipeChoice(p, m, dirLeft)
-				ui.Column().Style(size(92, 118)).Style(style.Radius(18), style.Background(p.card), style.Align(style.Center), style.Justify(style.Center), style.Gap(6), style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: -8, Color: p.shade.Alpha(0.8)})).Children(func() {
-					ui.Text("cabeça").Style(style.Font(serif), style.FontSize(19))
-					ui.Box().Style(size(28, 1)).Style(style.Background(p.line))
-					ui.Text("头").Style(style.FontSize(13), style.TextColor(p.subtle))
+	card(c.Key("swipe-stage"), p).Padding(10).Margin(14, 0, 0, 0).Children(func() {
+		ui.Column(c).Radius(18).Background(p.raised).Padding(18, 8).AlignItems(ui.Center).Gap(12).Children(func() {
+			a.swipeChoice(c, p, m, dirUp)
+			ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+				a.swipeChoice(c, p, m, dirLeft)
+				ui.Column(c).Size(92, 118).Radius(18).Background(p.card).Center().Gap(6).
+					Shadow(0, 6, 18, -8, p.shade.Alpha(0.8)).Children(func() {
+					ui.Text(c, "cabeça").Font(serif).FontSize(19)
+					ui.Box(c).Size(28, 1).Background(p.line)
+					ui.Text(c, "头").FontSize(13).TextColor(p.subtle)
 				})
-				a.swipeChoice(p, m, dirRight)
+				a.swipeChoice(c, p, m, dirRight)
 			})
-			a.swipeChoice(p, m, dirDown)
+			a.swipeChoice(c, p, m, dirDown)
 		})
 	})
 
-	group(p, "预设", func() {
+	group(c, p, "预设", func() {
 		custom := true
 		for i, pr := range presets {
 			if i > 0 {
-				rule(p)
+				rule(c.Key(fmt.Sprint("pr", i)), p)
 			}
 			on := m == pr.m
 			custom = custom && !on
-			b := ui.ButtonBase().Key(fmt.Sprint("preset", i)).Style(style.Height(54), style.Gap(12), style.Align(style.Center), style.Margin(0, -8), style.Padding(0, 8), style.Radius(12)).FocusRing(false).Label(pr.name)
-			b.Style(respond(style.Transparent, p.hover, 0.99))
+			b := ui.ButtonBase(c.Key(fmt.Sprint("preset", i))).Height(54).Gap(12).AlignItems(ui.Center).Margin(0, -8).Padding(0, 8).
+				Radius(12).FocusRing(false).Label(pr.name)
+			respond(b, ui.Transparent, p.hover, 0.99)
 			b.Children(func() {
-				miniCross(p, pr.m)
-				ui.Text(pr.name).Style(style.FontSize(15), style.FontWeight(500), style.Grow(1), style.Basis(0), style.SingleLine(true))
-				checkMark(p, on)
+				miniCross(c, p, pr.m)
+				ui.Text(c, pr.name).FontSize(15).FontWeight(500).Grow(1).Basis(0).SingleLine()
+				checkMark(c, p, on)
 			})
-			b.OnClick(a.on(func() { a.setSwipes(pr.m) }))
+			if b.Clicked() {
+				a.setSwipes(pr.m)
+			}
 		}
 		// 自定义: the user's own map, the one in use or the last they made.
-		rule(p)
+		rule(c.Key("pr-custom"), p)
 		own, has := a.customWays()
 		if custom {
 			own, has = m, true
 		}
-		b := ui.ButtonBase().Key("custom").Style(style.Height(54), style.Gap(12), style.Align(style.Center), style.Margin(0, -8), style.Padding(0, 8), style.Radius(12)).FocusRing(false).Label("自定义")
-		b.Style(respond(style.Transparent, p.hover, 0.99))
+		b := ui.ButtonBase(c.Key("custom")).Height(54).Gap(12).AlignItems(ui.Center).Margin(0, -8).Padding(0, 8).
+			Radius(12).FocusRing(false).Label("自定义")
+		respond(b, ui.Transparent, p.hover, 0.99)
 		b.Children(func() {
 			if has {
-				miniCross(p, own)
+				miniCross(c, p, own)
 			} else {
-				ui.Box().Style(size(30)).Style(style.Radius(9), style.Background(p.raised), style.Align(style.Center), style.Justify(style.Center), style.TextColor(p.sub)).Children(func() {
-					ui.Icon(iconPlus).Style(size(14))
+				ui.Box(c).Size(30, 30).Radius(9).Background(p.raised).Center().TextColor(p.sub).Children(func() {
+					ui.Icon(c, iconPlus).Size(14, 14)
 				})
 			}
-			ui.Text("自定义").Style(style.FontSize(15), style.FontWeight(500), style.Grow(1), style.Basis(0))
-			checkMark(p, custom)
+			ui.Text(c, "自定义").FontSize(15).FontWeight(500).Grow(1).Basis(0)
+			checkMark(c, p, custom)
 		})
-		// Read again as it is clicked: the map kept may have changed since.
-		b.OnClick(a.on(func() {
-			m := a.ways()
-			for _, pr := range presets {
-				if m == pr.m {
-					if own, has := a.customWays(); has {
-						a.setSwipes(own)
-					} else {
-						c.Toast("点上面的方向，换成别的答案")
-					}
-					return
-				}
+		if b.Clicked() && !custom {
+			if has {
+				a.setSwipes(own)
+			} else {
+				c.Toast("点上面的方向，换成别的答案")
 			}
-		}))
+		}
 	})
 
-	group(p, "演示", func() {
-		entryRow(p, iconPlay, "看看怎么刷", "").OnClick(a.on(a.openGuide))
+	group(c, p, "演示", func() {
+		if entryRow(c.Key("swipe-demo"), p, iconPlay, "看看怎么刷", "").Clicked() {
+			a.openGuide()
+		}
 	})
 }
 
 // miniCross is a map drawn small: a dot each way, in its answer's colour.
-func miniCross(p palette, m swipeMap) {
-	ui.Box().Style(size(30)).Style(style.Radius(9), style.Background(p.raised)).Children(func() {
+func miniCross(c *ui.Context, p palette, m swipeMap) {
+	ui.Box(c).Size(30, 30).Radius(9).Background(p.raised).Children(func() {
 		for _, d := range dirs {
-			var at style.Attr
+			dot := ui.Box(c.Key(fmt.Sprint("dot", d))).Absolute().Size(8, 8).Radius(4).Background(p.rating(m[d]))
 			switch d {
 			case dirUp:
-				at = style.Of(style.Top(4), style.Left(11))
+				dot.Top(4).Left(11)
 			case dirDown:
-				at = style.Of(style.Bottom(4), style.Left(11))
+				dot.Bottom(4).Left(11)
 			case dirLeft:
-				at = style.Of(style.Left(4), style.Top(11))
+				dot.Left(4).Top(11)
 			case dirRight:
-				at = style.Of(style.Right(4), style.Top(11))
+				dot.Right(4).Top(11)
 			}
-			ui.Box().Key(fmt.Sprint("dot", d)).Style(absolute, size(8), style.Radius(4), style.Background(p.rating(m[d])), at)
 		}
 	})
 }
 
 // checkMark is the green tick of the row chosen, or room for it.
-func checkMark(p palette, on bool) {
-	ui.Box().Style(size(22)).Style(style.Radius(11), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+func checkMark(c *ui.Context, p palette, on bool) {
+	ui.Box(c).Size(22, 22).Radius(11).Center().Children(func() {
 		if on {
-			ui.Box().Style(size(22)).Style(style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.Background(p.accent), style.TextColor(p.onAccent)).Children(func() {
-				ui.Icon(iconCheck).Style(size(12))
+			ui.Box(c).Size(22, 22).Radius(11).Center().Background(p.accent).TextColor(p.onAccent).Children(func() {
+				ui.Icon(c, iconCheck).Size(12, 12)
 			})
 		}
 	})
@@ -266,25 +263,26 @@ func checkMark(p palette, on bool) {
 
 // swipeChoice is a way's answer as a pill in its colour, the arrow first;
 // a tap opens a menu of the four answers.
-func (a *app) swipeChoice(p palette, m swipeMap, d dir) {
+func (a *app) swipeChoice(c *ui.Context, p palette, m swipeMap, d dir) {
 	r := m[d]
 	col := p.rating(r)
-	b := ui.ButtonBase().Key(fmt.Sprint("swipe", d)).Style(style.Height(36), style.Padding(0, 12, 0, 11), style.Gap(5), style.Radius(18), style.Align(style.Center), style.TextColor(p.onRating(r))).Label(d.label() + " " + r.Label())
-	b.Style(respond(col, col.MixOklab(p.ink, 0.12), 0.95))
+	b := ui.ButtonBase(c.Key(fmt.Sprint("swipe", d))).Height(36).Padding(0, 12, 0, 11).Gap(5).Radius(18).
+		AlignItems(ui.Center).TextColor(p.onRating(r)).Label(d.label() + " " + r.Label())
+	respond(b, col, col.MixOklab(p.ink, 0.12), 0.95)
 	b.Children(func() {
-		ui.Icon(d.arrow()).Style(size(15))
-		ui.Text(r.Label()).Style(style.FontSize(14.5), style.FontWeight(700))
-		ui.Row().Style(style.Opacity(0.7)).Children(func() { ui.Icon(iconUpDown).Style(size(11)) })
+		ui.Icon(c, d.arrow()).Size(15, 15)
+		ui.Text(c, r.Label()).FontSize(14.5).FontWeight(700)
+		ui.Row(c).Opacity(0.7).Children(func() { ui.Icon(c, iconUpDown).Size(11, 11) })
 	})
 	b.PopoverMenuButton(func(menu *ui.Menu) {
 		for _, x := range []library.Rating{library.Good, library.Again, library.Easy, library.Hard} {
-			menu.Item(d.label() + " " + x.Label()).Checked(x == r).OnClick(a.on(func() {
+			if menu.Item(d.label() + " " + x.Label()).Checked(x == r).Chosen() {
 				next := m.with(d, x)
 				a.setSwipes(next)
 				if !next.preset() {
 					a.lib.SetSetting(settingCustomSwipes, next.String())
 				}
-			}))
+			}
 		}
 	})
 }
@@ -326,173 +324,126 @@ func nextIn(t, end time.Duration, marks ...time.Duration) time.Duration {
 }
 
 func (a *app) openGuide() {
-	a.guide.Set(true)
+	a.guide = true
+	a.guideStart = time.Time{}
 }
 
-// guideSheet shows how to study, rising from the bottom over the page at
-// path while when is true: a small card that shows each gesture in turn,
-// the answers by the stage's edges, one line, and the way to start.
-func (a *app) guideSheet(path string, when func() bool) {
-	c := ui.Current()
-	// Each page has its sheet: only the one of the page shown opens.
-	open := ui.NewSignal(false)
-	ui.Watch(func() bool {
-		a.ver.Get()
-		return a.guide.Get() && a.nav.Path() == path && when()
-	}, func(v, _ bool) { open.Set(v) })
-	// Dragged away or tapped outside: seen as well.
-	ui.Watch(open.Get, func(v, was bool) {
-		if was && !v && a.guide.Peek() {
-			a.closeGuide()
-			a.bump()
-		}
-	})
+// guideSheet shows how to study, rising from the bottom: a small card that
+// shows each gesture in turn, the answers by the stage's edges, one line,
+// and the way to start.
+func (a *app) guideSheet(c *ui.Context, p palette) {
+	was := a.guide
+	m := a.ways()
 	// The sheet is as tall as what it holds, on any window.
 	const need = 470
+	_, winH := c.Size()
 	detent := float32(0.9)
-	if winH := c.Size().Peek().Height; winH > 0 {
+	if winH > 0 {
 		detent = min(0.9, max(0.4, need/winH))
 	}
-	mobile.Sheet(open, mobile.SheetOptions{Detents: []float32{detent}, Label: "怎么刷", Background: style.Palette.Background}, func() {
-		ui.DynamicOn(func() bool { return c.Theme().Dark }, func(dark bool) {
-			p := colors(dark)
-			ui.ScrollView().Style(grow).Children(func() {
-				ui.Column().Style(style.Padding(4, 22, 28, 22)).Children(func() {
-					a.guideDemo(p)
-					ui.Text("点一下看答案，往哪边滑就是哪个答案").Style(style.FontSize(17), style.FontWeight(600), style.LetterSpacing(-0.2),
-						style.TextAlign(style.Center), style.Wrap(true), style.Margin(22, 0, 0, 0))
-					label := func() string {
-						a.ver.Get()
-						if a.screen == screenStudy {
-							return "知道了，开始刷"
-						}
-						return "知道了"
-					}
-					ui.ButtonBase().Key("guide-ok").Label(label).
-						Style(style.Height(50), style.Radius(25), centered, style.TextColor(p.onSolid), style.Margin(22, 0, 0, 0), respond(p.solid, p.solidHover, 0.98)).
-						OnClick(a.on(a.closeGuide)).
-						Children(func() { ui.Text(label).Style(style.FontSize(15), style.FontWeight(600)) })
-				})
+	mobile.Sheet(c, &a.guide, mobile.SheetOptions{Detents: []float32{detent}, Label: "怎么刷", Background: &p.bg}, func() {
+		if a.guideStart.IsZero() {
+			a.guideStart = c.Now()
+		}
+		step, out, next := demoAt(c.Now().Sub(a.guideStart))
+		c.After(next)
+		ui.Scroll(c).Grow(1).Basis(0).Children(func() {
+			ui.Column(c).Padding(4, 22, 28, 22).Children(func() {
+				a.guideDemo(c, p, m, step, out)
+				ui.Text(c, "点一下看答案，往哪边滑就是哪个答案").FontSize(17).FontWeight(600).LetterSpacing(-0.2).
+					TextAlign(ui.Center).Wrap().Margin(22, 0, 0, 0)
+				label := "知道了"
+				if a.screen == screenStudy {
+					label = "知道了，开始刷"
+				}
+				ok := ui.ButtonBase(c.Key("guide-ok")).Height(50).Radius(25).Center().TextColor(p.onSolid).Label(label).Margin(22, 0, 0, 0)
+				respond(ok, p.solid, p.solidHover, 0.98)
+				ok.Children(func() { ui.Text(c, label).FontSize(15).FontWeight(600) })
+				if ok.Clicked() {
+					a.closeGuide()
+				}
 			})
 		})
 	})
-}
-
-// demo is where the guide's demo is: -1 for the tap, else the way the
-// card is being swiped; and whether it is out.
-type demo struct {
-	step int
-	out  bool
+	// Dragged away or tapped outside: seen as well.
+	if was && !a.guide {
+		a.closeGuide()
+	}
 }
 
 // guideDemo is the demo: a small card on a gray stage, the answers' names
-// by the stage's edges, and a finger that taps it and drags it out. It
-// plays from when it shows, a step at a time.
-func (a *app) guideDemo(p palette) {
-	c := ui.Current()
-	m := a.ways()
-	start := c.Now()
-	step, out, next := demoAt(0)
-	phase := ui.NewSignal(demo{step, out})
-	var cancel func()
-	var tick func()
-	tick = func() {
-		step, out, next := demoAt(c.Now().Sub(start))
-		phase.Set(demo{step, out})
-		cancel = c.After(next, tick)
-	}
-	cancel = c.After(next, tick)
-	ui.OnCleanup(func() { cancel() })
-
-	active := func() dir {
-		if ph := phase.Get(); ph.step >= 0 && ph.out {
-			return dirs[ph.step]
-		}
-		return -1
+// by the stage's edges, and a finger that taps it and drags it out.
+func (a *app) guideDemo(c *ui.Context, p palette, m swipeMap, step int, out bool) {
+	const stageH = 260
+	stage := card(c.Key("demo"), p).Height(stageH).Center()
+	var target ui.Point
+	if step >= 0 && out {
+		u := dirs[step].unit()
+		target = ui.Point{X: u.X * 58, Y: u.Y * 44}
 	}
 	spring := ui.Animation{Spring: ui.SpringOptions{Duration: 520 * time.Millisecond, Bounce: 0.16}}
-	x := ui.AnimateTo(func() float32 {
-		if d := active(); d >= 0 {
-			return d.unit().X * 58
-		}
-		return 0
-	}, spring)
-	y := ui.AnimateTo(func() float32 {
-		if d := active(); d >= 0 {
-			return d.unit().Y * 44
-		}
-		return 0
-	}, spring)
-	flipped := ui.AnimateTo(func() float32 {
-		ph := phase.Get()
-		return b2f(ph.step == -1 && ph.out || ph.step >= 0)
-	}, ui.Snappy)
-	press := ui.AnimateTo(func() float32 { return b2f(phase.Get().out) }, ui.Animation{Duration: 160 * time.Millisecond})
-
-	const stageH = 260
-	card(p).Key("demo").Style(style.Height(stageH), centered).Children(func() {
+	x := stage.AnimateTo("x", target.X, spring)
+	y := stage.AnimateTo("y", target.Y, spring)
+	flipped := stage.AnimateTo("flip", b2f(step == -1 && out || step >= 0), ui.Snappy)
+	press := stage.AnimateTo("press", b2f(out), ui.Animation{Duration: 160 * time.Millisecond})
+	var active dir = -1
+	if step >= 0 && out {
+		active = dirs[step]
+	}
+	stage.Children(func() {
 		// The answers by the edges, the one being given strong.
 		for _, d := range dirs {
 			r := m[d]
+			on := d == active
 			col := p.rating(r)
-			var at style.Attr
+			lab := ui.Row(c.Key(fmt.Sprint("lab", d))).Absolute().Gap(4).AlignItems(ui.Center)
 			switch d {
 			case dirUp:
-				at = style.Of(style.Top(14), style.Left(0), style.Right(0), style.Justify(style.Center))
+				lab.Top(14).Left(0).Right(0).Justify(ui.Center)
 			case dirDown:
-				at = style.Of(style.Bottom(14), style.Left(0), style.Right(0), style.Justify(style.Center))
+				lab.Bottom(14).Left(0).Right(0).Justify(ui.Center)
 			case dirLeft:
-				at = style.Of(style.Left(16), style.Top(0), style.Bottom(0))
+				lab.Left(16).Top(0).Bottom(0)
 			case dirRight:
-				at = style.Of(style.Right(16), style.Top(0), style.Bottom(0))
+				lab.Right(16).Top(0).Bottom(0)
 			}
-			o := ui.AnimateTo(func() float32 { return 0.55 + 0.45*b2f(active() == d) }, ui.Animation{Duration: 180 * time.Millisecond})
-			ui.Row().Key(fmt.Sprint("lab", d)).Style(absolute, style.Gap(4), style.Align(style.Center), at, style.Opacity(o.Get)).Children(func() {
-				ui.Row().Style(style.TextColor(col)).Children(func() { ui.Icon(d.arrow()).Style(size(14)) })
-				ui.Text(r.Label()).Style(style.FontSize(14), style.FontWeight(700), style.TextColor(col))
+			o := lab.AnimateTo("o", 0.55+0.45*b2f(on), ui.Animation{Duration: 180 * time.Millisecond})
+			lab.Opacity(o).Children(func() {
+				ui.Row(c).TextColor(col).Children(func() { ui.Icon(c, d.arrow()).Size(14, 14) })
+				ui.Text(c, r.Label()).FontSize(14).FontWeight(700).TextColor(col)
 			})
 		}
 		// The card.
 		cardW, cardH := float32(108), float32(132)
-		ui.Column().Key("mini").Style(size(cardW, cardH), style.Radius(18), style.Background(p.raised), centered, style.Gap(6),
-			style.X(x.Get), style.Y(y.Get), style.Overflow(style.Clip),
-			style.Shadow(func() style.BoxShadow {
-				pr := press.Get()
-				return style.BoxShadow{Y: 4 + 6*pr, Blur: 14 + 10*pr, Spread: -4, Color: p.shade.Alpha(0.6 + 0.4*pr)}
-			})).
-			Children(func() {
-				ui.Text("cabeça").Style(style.Font(serif), style.FontSize(19))
-				ui.Box().Style(style.Height(1), style.Width(func() float32 { return 36 * flipped.Get() }), style.Background(p.line), style.Opacity(flipped.Get))
-				ui.Text("头 · s.f.").Style(style.FontSize(12), style.TextColor(p.subtle), style.Opacity(flipped.Get))
-				ui.DynamicOn(active, func(d dir) {
-					if d < 0 {
-						return
-					}
-					var at style.Attr
-					switch d {
-					case dirUp:
-						at = style.Of(style.Top(0), style.Left(18), style.Right(18), style.Height(4))
-					case dirDown:
-						at = style.Of(style.Bottom(0), style.Left(18), style.Right(18), style.Height(4))
-					case dirLeft:
-						at = style.Of(style.Left(0), style.Top(22), style.Bottom(22), style.Width(4))
-					case dirRight:
-						at = style.Of(style.Right(0), style.Top(22), style.Bottom(22), style.Width(4))
-					}
-					ui.Box().Style(absolute, style.Background(p.rating(m[d])), style.Radius(2), at,
-						style.Opacity(func() float32 { return min(1, (abs(x.Get())+abs(y.Get()))/44) }))
-				})
-			})
+		mini := ui.Column(c.Key("mini")).Size(cardW, cardH).Radius(18).Background(p.raised).Center().Gap(6).
+			Translate(x, y).Shadow(0, 4+6*press, 14+10*press, -4, p.shade.Alpha(0.6+0.4*press)).Clip()
+		mini.Children(func() {
+			ui.Text(c, "cabeça").Font(serif).FontSize(19)
+			ui.Box(c).Height(1).Width(36 * flipped).Background(p.line).Opacity(flipped)
+			ui.Text(c, "头 · s.f.").FontSize(12).TextColor(p.subtle).Opacity(flipped)
+			if active >= 0 {
+				r := m[active]
+				along := min(1, (abs(x)+abs(y))/44)
+				e := ui.Box(c).Absolute().Background(p.rating(r)).Radius(2).Opacity(along)
+				switch active {
+				case dirUp:
+					e.Top(0).Left(18).Right(18).Height(4)
+				case dirDown:
+					e.Bottom(0).Left(18).Right(18).Height(4)
+				case dirLeft:
+					e.Left(0).Top(22).Bottom(22).Width(4)
+				case dirRight:
+					e.Right(0).Top(22).Bottom(22).Width(4)
+				}
+			}
+		})
 		// The finger: a soft ring by the card's lower corner, clear of its
 		// words, pressed while it drags.
-		ring := func() float32 { return 28 - 6*press.Get() }
-		ui.Box().Key("finger").Style(absolute, style.Width(ring), style.Height(ring),
-			style.Radius(func() float32 { return ring() / 2 }),
-			style.Left(style.Percent(50)), style.Top(func() float32 { return stageH/2 + cardH/2 - ring()/2 - 16 }),
-			style.X(func() float32 { return x.Get() - ring()/2 + cardW/2 - 22 }), style.Y(y.Get),
-			style.Background(func() style.Color { return p.ink.Alpha(0.1 + 0.1*press.Get()) }),
-			style.BorderWidth(2), style.BorderColor(func() style.Color { return p.ink.Alpha(0.18 + 0.2*press.Get()) }),
-			style.Opacity(func() float32 { return 0.25 + 0.75*press.Get() }))
+		ring := float32(28) - 6*press
+		ui.Box(c.Key("finger")).Absolute().Size(ring, ring).Radius(ring/2).
+			LeftPercent(50).Top(stageH/2+cardH/2-ring/2-16).Translate(x-ring/2+cardW/2-22, y).
+			Background(p.ink.Alpha(0.1+0.1*press)).Border(2, p.ink.Alpha(0.18+0.2*press)).
+			Opacity(0.25 + 0.75*press)
 	})
 }
 

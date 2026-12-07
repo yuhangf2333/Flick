@@ -1,10 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"flick/internal/library"
@@ -23,99 +23,83 @@ const (
 	settingTheme    = "theme"    // "", "light" or "dark"
 )
 
-func (a *app) view() {
-	c := ui.Current()
-	applyTheme()
-	// Packages dropped anywhere on the window: in browsers the only way in.
-	dragging := ui.NewSignal(false)
-	root := ui.Column().Style(fill, s.Background(s.Palette.Background), s.TextColor(s.Palette.Text),
-		s.When(dragging, s.BorderWidth(2), s.BorderColor(s.Palette.Accent)))
-	root.OnFileDragOver(dragging.Set).OnFileDrop(func(files []string) {
-		dragging.Set(false)
-		for _, f := range files {
-			a.importFile(f)
+func (a *app) view(c *ui.Context) {
+	p := applyTheme(c)
+	root := ui.Column(c).Fill().Background(p.bg).TextColor(p.ink)
+	root.Children(func() {
+		if a.lib == nil {
+			return
 		}
-		a.bump()
-	})
-	if a.lib == nil {
-		return
-	}
-	// The system's back left the study page on its own: locked, it goes
-	// straight back to it; else the session ends. Any page shown again
-	// shows what changed while it was away.
-	ui.Watch(a.nav.Path, func(path, prev string) {
-		if prev == "" {
-			return // as the window opens
-		}
-		if a.screen == screenStudy && path != "/study" {
-			if a.locked && a.nav.CanGoForward() {
-				a.nav.Forward()
-				c.Toast("已锁定")
-				return
-			}
+		// The system's back left the study page on its own: locked, it goes
+		// straight back to it, before the frame shows.
+		a.keepLocked(c)
+		if a.screen == screenStudy && a.nav.Path() != "/study" {
 			a.leaveStudy()
 		}
-		a.bump()
-	})
-	root.Children(func() {
-		a.nav.View(func(r *ui.Route) {
+		defer a.keepLocked(c)
+		a.nav.View(c, func(r *ui.Route) {
 			switch {
 			case r.Match("/study"):
-				r.Title(func() string {
-					a.ver.Get()
-					return a.deckName()
-				})
-				a.studyView()
+				r.Title(a.deckName())
+				if a.screen == screenStudy && !a.busy {
+					a.studyView(c, p)
+				}
 			case r.Match("/settings/{section}"):
 				r.Title(sections[r.Param("section")].title)
-				a.settingsPage(r.Param("section"))
+				a.settingsPage(c, p, r.Param("section"))
 			case r.Match("/topic/{id}"):
 				r.Title("专题")
-				a.topicPage(r.Param("id"))
+				a.topicPage(c, p, r.Param("id"))
 			case r.Match("/card/{id}"):
 				r.Title("卡片")
 				id, _ := strconv.ParseInt(r.Param("id"), 10, 64)
-				a.cardPage(id)
+				a.cardPage(c, p, id)
 			default:
 				r.Title("Flick")
-				a.tabsView()
+				a.tabsView(c, p)
 			}
 		})
 	})
+	// Packages dropped anywhere on the window: in browsers the only way in.
+	if files := root.DroppedFiles(); len(files) > 0 {
+		for _, f := range files {
+			a.importFile(f)
+		}
+	}
+	if root.FileDragOver() {
+		root.Border(2, p.accent)
+	}
 }
 
 // pageWidth is as wide as the pages grow, centered, in a wide window.
 const pageWidth = 560
 
 // tabsView is the tab chosen in the bottom bar, over the bar.
-func (a *app) tabsView() {
-	ui.Column().Style(fill).Children(func() {
-		// Made anew with its tab, which comes in.
-		ui.DynamicOn(func() int {
-			a.ver.Get()
-			return a.tab
-		}, func(tab int) {
-			ui.Column().Style(grow, s.Width(s.Fill), s.Align(s.Center), fadeIn).Children(func() {
-				ui.Column().Style(grow, s.Width(s.Fill), s.MaxWidth(pageWidth)).Children(func() {
-					switch tab {
-					case tabWords:
-						a.wordsView()
-					case tabTopics:
-						a.topicsView()
-					case tabStats:
-						a.statsView()
-					case tabSettings:
-						a.settingsView()
-					default:
-						a.homeView()
-					}
-				})
+func (a *app) tabsView(c *ui.Context, p palette) {
+	ui.Column(c).Fill().Children(func() {
+		// Keyed by its tab: each keeps its own scroll.
+		ui.Column(c.Key(fmt.Sprint("tab", a.tab))).Grow(1).Basis(0).FillWidth().AlignItems(ui.Center).Transition(fadeIn).Children(func() {
+			ui.Column(c).Grow(1).Basis(0).FillWidth().MaxWidth(pageWidth).Children(func() {
+				switch a.tab {
+				case tabWords:
+					a.wordsView(c, p)
+				case tabTopics:
+					a.topicsView(c, p)
+				case tabStats:
+					a.statsView(c, p)
+				case tabSettings:
+					a.settingsView(c, p)
+				default:
+					a.homeView(c, p)
+				}
 			})
 		})
-		a.tabBar()
+		a.tabBar(c, p)
 		// The guide, opened from 设置, shows over the tabs as it does over
 		// a card.
-		a.guideSheet("/", func() bool { return a.screen != screenStudy })
+		if a.screen != screenStudy {
+			a.guideSheet(c, p)
+		}
 	})
 }
 
@@ -140,55 +124,54 @@ func tabIcon(paths string) *ui.SVG {
 // one in black, the others gray, and what is left today on 刷词. It
 // reaches under the system's bar at the bottom of a phone, keeping its
 // buttons above it.
-func (a *app) tabBar() {
-	safe := ui.Current().SafeArea()
-	a.live(func(p palette) {
-		bottom := safe.Get().Bottom
-		left := 0
-		if len(a.lib.Decks) > 0 && !a.busy {
-			left = a.due().Total()
-		}
-		ui.Row().Role(ui.RoleTabList).Label("标签").
-			Style(s.Width(s.Fill), s.NoShrink(true), s.Background(p.bg), s.Padding(4, 6, 4+bottom, 6), s.Margin(0, 0, -bottom, 0), s.Justify(s.Center)).
-			Children(func() {
-				ui.Box().Style(absolute, s.Top(0), s.Left(0), s.Right(0), s.Height(1), s.Background(p.line))
-				ui.Row().Style(s.Grow(1), s.MaxWidth(pageWidth)).Children(func() { a.tabButtons(p, left) })
-			})
+func (a *app) tabBar(c *ui.Context, p palette) {
+	_, _, bottom, _ := c.SafeArea()
+	left := 0
+	if len(a.lib.Decks) > 0 && !a.busy {
+		left = a.due().Total()
+	}
+	bar := ui.Row(c).FillWidth().Shrink(0).Background(p.bg).Padding(4, 6, 4+bottom, 6).Margin(0, 0, -bottom, 0).
+		Role(ui.RoleTabList).Label("标签")
+	bar.Justify(ui.Center).Children(func() {
+		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Height(1).Background(p.line)
+		ui.Row(c).Grow(1).MaxWidth(pageWidth).Children(func() { a.tabButtons(c, p, left) })
 	})
 }
 
 // tabButtons are the bar's tabs, side by side.
-func (a *app) tabButtons(p palette, left int) {
+func (a *app) tabButtons(c *ui.Context, p palette, left int) {
 	for i, it := range tabItems {
-		col, hover := p.faint, p.subtle
+		b := ui.ButtonBase(c.Key(fmt.Sprint("tabbtn", i))).Grow(1).Basis(0).Height(50).Center().
+			FocusRing(false).Label(it.label + "页")
+		col := p.faint
 		if i == a.tab {
-			col, hover = p.ink, p.ink
+			col = p.ink
+		} else if b.Hovered() {
+			col = p.subtle
 		}
-		b := ui.ButtonBase().FocusRing(false).Label(it.label+"页").
-			Style(grow, s.Height(50), centered, s.TextColor(col), s.Hover(s.TextColor(hover)), s.Pressed(s.Scale(0.92)),
-				ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Pose: true}))
+		pose := ui.Pose{}
+		if b.Pressed() {
+			pose.Scale = 0.92
+		}
+		b.AnimatePose(pose, ui.Snappy)
+		b.TextColor(b.AnimateColor("c", col, fade))
 		b.Children(func() {
-			ui.Column().Style(s.Align(s.Center), s.Gap(3)).Children(func() {
-				ui.Icon(it.icon).Style(size(23))
-				ui.Text(it.label).Style(s.FontSize(10.5), s.FontWeight(600))
+			ui.Column(c).AlignItems(ui.Center).Gap(3).Children(func() {
+				ui.Icon(c, it.icon).Size(23, 23)
+				ui.Text(c, it.label).FontSize(10.5).FontWeight(600)
 			})
 			if i == tabStudy && left > 0 {
-				ui.Row().Style(absolute, s.Top(2), s.Left(s.Percent(50)), s.Translate(6, 0), s.Height(16), s.PaddingX(5), s.Radius(8),
-					s.Align(s.Center), s.Background(p.accent)).Children(func() {
-					ui.Textf("%d", left).Style(s.FontSize(10), s.FontWeight(700), s.TextColor(p.onAccent), s.FontFeatures("tnum"))
+				ui.Row(c).Absolute().Top(2).LeftPercent(50).Translate(6, 0).Height(16).PaddingX(5).Radius(8).
+					AlignItems(ui.Center).Background(p.accent).Children(func() {
+					ui.Textf(c, "%d", left).FontSize(10).FontWeight(700).TextColor(p.onAccent).FontFeatures("tnum")
 				})
 			}
 		})
-		b.OnClick(func() {
-			if a.tab == i {
-				return
-			}
+		if b.Clicked() && a.tab != i {
 			a.tab = i
-			a.barHover.Set(0)
-			a.dotHover.Set(0)
+			a.barHover, a.dotHover = 0, 0
 			mygo.Haptics.Selection()
-			a.bump()
-		})
+		}
 	}
 }
 

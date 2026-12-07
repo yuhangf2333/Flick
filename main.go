@@ -32,7 +32,7 @@ func main() {
 			a.pending = append(a.pending, path)
 			return
 		}
-		a.onWindow(a.win, func() { a.importFile(path) })
+		a.win.Update(func() { a.importFile(path) })
 	})
 	mygo.App.WhenReady(func() {
 		dir, err := mygo.App.Path(mygo.PathUserData)

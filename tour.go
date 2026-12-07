@@ -3,7 +3,6 @@ package main
 import (
 	"time"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -43,7 +42,7 @@ func (a *app) startTour() {
 // maybeTour starts the tour on the study page if it has not been seen and
 // the guide is not showing.
 func (a *app) maybeTour() {
-	if a.screen == screenStudy && !a.guide.Peek() && a.lib.Setting(tourSeen) != "1" {
+	if a.screen == screenStudy && !a.guide && a.lib.Setting(tourSeen) != "1" {
 		a.startTour()
 	}
 }
@@ -66,122 +65,95 @@ func (a *app) tourNext() {
 
 // tourView dims the window but for the lit button, and says what it does
 // in a bubble below it.
-func (a *app) tourView() {
-	c := ui.Current()
-	win := c.Size()
-	// relit asks for the lit button's place again, a frame on: the
-	// header's buttons are laid out after they are made.
-	relit := ui.NewSignal(0)
-	// lit is where the lit button is, once it is laid out: the first
-	// one's place while there is no tour, where the light starts.
-	lit := func() ui.Rect {
-		a.ver.Get()
-		relit.Get()
-		if a.tourStep >= pillButtons || !a.pill[a.tourStep].Valid() {
-			return ui.Rect{}
-		}
-		return a.pill[a.tourStep].Bounds()
+func (a *app) tourView(c *ui.Context, p palette) {
+	if !a.touring || a.guide {
+		return
 	}
-	move := ui.Animation{Spring: ui.SpringOptions{Duration: 380 * time.Millisecond, Bounce: 0.12}}
-	// The light glides from one button to the next.
-	cx := ui.AnimateTo(func() float32 { r := lit(); return r.X + r.W/2 }, move)
-	cy := ui.AnimateTo(func() float32 { r := lit(); return r.Y + r.H/2 }, move)
-	showing := func() bool {
-		a.ver.Get()
-		return a.touring && !a.guide.Get()
+	// With no card on the page, half the pill is gone: wait for a session
+	// with one.
+	if a.card == nil {
+		a.touring = false
+		return
 	}
-	winW := func() float32 { return win.Get().Width }
-	winH := func() float32 { return win.Get().Height }
-	next := a.on(a.tourNext)
-	ui.Show(showing, func() {
-		ui.Overlay(func() {
-			ui.Box().Key("tour").Style(absolute, s.Left(0), s.Top(0), s.Width(winW), s.Height(winH),
-				s.Enter(s.Opacity(0)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 220 * time.Millisecond}, Opacity: true})).
-				Children(func() {
-					// The dim; a tap on it goes on.
-					ui.ButtonBase().Key("tour-dim").FocusRing(false).Label("下一个按钮").
-						Style(absolute, s.Left(0), s.Top(0), s.Width(winW), s.Height(winH), s.Background(s.RGBA(0, 0, 0, 0.6))).
-						OnClick(next)
-					ui.Dynamic(func() {
-						a.ver.Get()
-						p := a.pal()
-						// With no card on the page, half the pill is gone:
-						// wait for a session with one.
-						if a.card == nil {
-							a.touring = false
-							c.After(0, a.bump)
-							return
-						}
-						// Skip the buttons not on the page (撤销 while going
-						// through the starred words).
-						for a.tourStep < pillButtons && !a.pillShown(a.tourStep) {
-							a.tourStep++
-						}
-						if a.tourStep >= pillButtons {
-							a.touring = false
-							a.lib.SetSetting(tourSeen, "1")
-							c.After(0, a.bump)
-							return
-						}
-						if r := lit(); r.W == 0 {
-							// Laid out in the next frame.
-							c.After(16*time.Millisecond, func() { relit.Set(relit.Peek() + 1) })
-							return
-						}
-						a.tourLight(p, win.Get().Width, cx, cy)
-					})
+	// Skip the buttons not on the page (撤销 while going through the
+	// starred words).
+	for a.tourStep < pillButtons && !a.pillShown(a.tourStep) {
+		a.tourStep++
+	}
+	if a.tourStep >= pillButtons {
+		a.endTour()
+		return
+	}
+	r := a.pill[a.tourStep].Bounds(c)
+	if r.W == 0 {
+		// Laid out in the next frame.
+		c.After(16 * time.Millisecond)
+		return
+	}
+	winW, winH := c.Size()
+	step := a.tourStep
+	ui.Overlay(c, func() {
+		root := ui.Box(c.Key("tour")).Absolute().Left(0).Top(0).Size(winW, winH).
+			Transition(ui.ElementTransition{Enter: &ui.Motion{Opacity: 0}, Animation: &ui.Animation{Duration: 220 * time.Millisecond}})
+		move := ui.Animation{Spring: ui.SpringOptions{Duration: 380 * time.Millisecond, Bounce: 0.12}}
+		// The light glides from one button to the next.
+		cx := root.AnimateTo("x", r.X+r.W/2, move)
+		cy := root.AnimateTo("y", r.Y+r.H/2, move)
+		root.Children(func() {
+			// The dim; a tap on it goes on.
+			dim := ui.ButtonBase(c.Key("tour-dim")).Absolute().Left(0).Top(0).Size(winW, winH).
+				Background(ui.RGBA(0, 0, 0, 0.6)).FocusRing(false).Label("下一个按钮")
+			if dim.Clicked() {
+				a.tourNext()
+			}
+			// The lit button: drawn again on a white disc above the dim,
+			// with a soft halo.
+			const d = 48
+			lit := ui.ButtonBase(c.Key("tour-lit")).Absolute().Left(cx-d/2).Top(cy-d/2).Size(d, d).Radius(d/2).
+				Center().Background(p.raised).TextColor(p.ink).FocusRing(false).Label(tourSteps[step].title).
+				Shadow(0, 0, 0, 6, ui.RGBA(255, 255, 255, 0.28))
+			lit.Children(func() { ui.Icon(c, a.pillIcon(step)).Size(20, 20) })
+			if lit.Clicked() {
+				a.tourNext()
+			}
+			// The caret, pointing up at it.
+			ui.Box(c.Key("caret")).Absolute().Left(cx-7).Top(cy+d/2+11).Size(14, 14).Rotate(45).Background(p.raised)
+			// The bubble, below the button, kept inside the window.
+			bw := min(300, winW-32)
+			bx := min(max(16, cx-bw+44), winW-bw-16)
+			bubble := ui.Column(c.Key("bubble")).Absolute().Left(bx).Top(cy+d/2+16).Width(bw).
+				Padding(16, 18, 14, 18).Radius(18).Background(p.raised).Gap(6).
+				Shadow(0, 8, 28, -6, ui.RGBA(0, 0, 0, 0.35))
+			bubble.Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, tourSteps[step].title).FontSize(16).FontWeight(700).Grow(1)
+					ui.Textf(c, "%d / %d", a.tourIndex()+1, a.tourCount()).FontSize(12).FontFeatures("tnum").TextColor(p.sub)
 				})
+				ui.Text(c, tourSteps[step].body).FontSize(14).LineHeight(1.45).TextColor(p.subtle).Wrap()
+				ui.Row(c).Gap(8).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
+					last := a.tourIndex()+1 == a.tourCount()
+					if !last {
+						skip := ui.ButtonBase(c.Key("tour-skip")).Height(34).Padding(0, 14).Radius(17).Center().TextColor(p.sub).Label("跳过")
+						respond(skip, ui.Transparent, p.hover, 0.97)
+						skip.Children(func() { ui.Text(c, "跳过").FontSize(14).FontWeight(500) })
+						if skip.Clicked() {
+							a.endTour()
+						}
+					}
+					label := "下一个"
+					if last {
+						label = "知道了"
+					}
+					ok := ui.ButtonBase(c.Key("tour-ok")).Height(34).Padding(0, 16).Radius(17).Center().TextColor(p.onSolid).Label(label)
+					respond(ok, p.solid, p.solidHover, 0.97)
+					ok.Children(func() { ui.Text(c, label).FontSize(14).FontWeight(600) })
+					if ok.Clicked() {
+						a.tourNext()
+					}
+				})
+			})
 		})
 	})
-}
-
-// tourLight is the lit button at (cx, cy), drawn again over the dim of a
-// window winW wide, and the bubble that says what it does.
-func (a *app) tourLight(p palette, winW float32, cx, cy *ui.Animated) {
-	step := a.tourStep
-	next := a.on(a.tourNext)
-	// The lit button: drawn again on a white disc above the dim, with a
-	// soft halo.
-	const d = 48
-	ui.ButtonBase().Key("tour-lit").FocusRing(false).Label(tourSteps[step].title).
-		Style(absolute, s.Left(func() float32 { return cx.Get() - d/2 }), s.Top(func() float32 { return cy.Get() - d/2 }),
-			size(d), s.Radius(d/2), centered, s.Background(p.raised), s.TextColor(p.ink),
-			s.Shadow(s.BoxShadow{Spread: 6, Color: s.RGBA(255, 255, 255, 0.28)})).
-		OnClick(next).
-		Children(func() { ui.Icon(a.pillIcon(step)).Style(size(20)) })
-	// The caret, pointing up at it.
-	ui.Box().Key("caret").Style(absolute, s.Left(func() float32 { return cx.Get() - 7 }), s.Top(func() float32 { return cy.Get() + d/2 + 11 }),
-		size(14), s.Rotate(45), s.Background(p.raised))
-	// The bubble, below the button, kept inside the window.
-	bw := min(300, winW-32)
-	bx := func() float32 { return min(max(16, cx.Get()-bw+44), winW-bw-16) }
-	ui.Column().Key("bubble").Style(absolute, s.Left(bx), s.Top(func() float32 { return cy.Get() + d/2 + 16 }), s.Width(bw),
-		s.Padding(16, 18, 14, 18), s.Radius(18), s.Background(p.raised), s.Gap(6),
-		s.Shadow(s.BoxShadow{Y: 8, Blur: 28, Spread: -6, Color: s.RGBA(0, 0, 0, 0.35)})).
-		Children(func() {
-			ui.Row().Style(s.Align(s.Center)).Children(func() {
-				ui.Text(tourSteps[step].title).Style(s.FontSize(16), s.FontWeight(700), s.Grow(1))
-				ui.Textf("%d / %d", a.tourIndex()+1, a.tourCount()).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(p.sub))
-			})
-			ui.Text(tourSteps[step].body).Style(s.FontSize(14), s.LineHeight(1.45), s.TextColor(p.subtle))
-			ui.Row().Style(s.Gap(8), s.Justify(s.End), s.Margin(8, 0, 0, 0)).Children(func() {
-				last := a.tourIndex()+1 == a.tourCount()
-				if !last {
-					ui.ButtonBase().Key("tour-skip").Label("跳过").
-						Style(s.Height(34), s.PaddingX(14), s.Radius(17), centered, s.TextColor(p.sub), respond(s.Transparent, p.hover, 0.97)).
-						OnClick(a.on(a.endTour)).
-						Children(func() { ui.Text("跳过").Style(s.FontSize(14), s.FontWeight(500)) })
-				}
-				label := "下一个"
-				if last {
-					label = "知道了"
-				}
-				ui.ButtonBase().Key("tour-ok").Label(label).
-					Style(s.Height(34), s.PaddingX(16), s.Radius(17), centered, s.TextColor(p.onSolid), respond(p.solid, p.solidHover, 0.97)).
-					OnClick(next).
-					Children(func() { ui.Text(label).Style(s.FontSize(14), s.FontWeight(600)) })
-			})
-		})
 }
 
 // pillShown is whether the pill holds button i now.
