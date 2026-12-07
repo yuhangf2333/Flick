@@ -82,7 +82,7 @@ func (a *app) studyView() {
 					// went; the summary takes the card's place at the end.
 					ui.DynamicOn(func() cardKey {
 						a.ver.Get()
-						dark := ui.Current().Theme().Dark
+						dark := c.Theme().Dark
 						if a.card == nil {
 							return cardKey{dark: dark}
 						}

@@ -42,9 +42,9 @@ func (a *app) on(fn func()) func() {
 	}
 }
 
-// update runs fn on the window's thread, from another goroutine, and
+// onWindow runs fn on the window's thread, from another goroutine, and
 // then the views follow.
-func (a *app) update(win *mygo.Window, fn func()) {
+func (a *app) onWindow(win *mygo.Window, fn func()) {
 	if win == nil {
 		return
 	}
@@ -62,7 +62,10 @@ func (a *app) pal() palette { return colors(ui.Current().Theme().Dark) }
 // again only when the theme changes, not with the state: for what keeps
 // state of its own, as a text input its focus.
 func (a *app) themed(fn func(p palette)) {
-	ui.DynamicOn(func() bool { return ui.Current().Theme().Dark }, func(dark bool) {
+	// The context is taken as the part is made: the key is read again
+	// as signals change, which may be outside the window's handlers.
+	c := ui.Current()
+	ui.DynamicOn(func() bool { return c.Theme().Dark }, func(dark bool) {
 		fn(colors(dark))
 	})
 }

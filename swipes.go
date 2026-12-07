@@ -354,7 +354,7 @@ func (a *app) guideSheet(path string, when func() bool) {
 		detent = min(0.9, max(0.4, need/winH))
 	}
 	mobile.Sheet(open, mobile.SheetOptions{Detents: []float32{detent}, Label: "怎么刷", Background: style.Palette.Background}, func() {
-		ui.DynamicOn(func() bool { return ui.Current().Theme().Dark }, func(dark bool) {
+		ui.DynamicOn(func() bool { return c.Theme().Dark }, func(dark bool) {
 			p := colors(dark)
 			ui.ScrollView().Style(grow).Children(func() {
 				ui.Column().Style(style.Padding(4, 22, 28, 22)).Children(func() {

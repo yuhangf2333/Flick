@@ -255,7 +255,7 @@ func (a *app) pickPackage() {
 				{Name: "Anki 牌组 (*.apkg, *.colpkg)", Extensions: []string{"apkg", "colpkg"}},
 			},
 		})
-		a.update(win, func() {
+		a.onWindow(win, func() {
 			if err != nil {
 				a.status = "无法打开文件对话框：" + err.Error() + "。可以把 .apkg 文件拖进窗口。"
 				return
@@ -293,7 +293,7 @@ func (a *app) importFile(path string) {
 				return
 			}
 			last = pct
-			a.update(win, func() {
+			a.onWindow(win, func() {
 				if a.busy {
 					a.status = fmt.Sprintf("正在导入 %s … %d%%", name, pct)
 				}
@@ -303,7 +303,7 @@ func (a *app) importFile(path string) {
 		if err == nil {
 			lib.PruneMedia() // what the package carried that no card uses
 		}
-		a.update(win, func() {
+		a.onWindow(win, func() {
 			a.busy = false
 			a.status = ""
 			if err != nil {
@@ -381,7 +381,7 @@ func (a *app) confirmDelete(d library.Deck) {
 			Buttons:      []string{"删除", "取消"},
 			CancelButton: 1,
 		})
-		a.update(win, func() {
+		a.onWindow(win, func() {
 			if err != nil || res.Button != 0 {
 				return
 			}
