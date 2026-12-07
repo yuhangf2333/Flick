@@ -87,10 +87,8 @@ type app struct {
 	timeRange int
 	// The 词库 tab's search: the text, the filter chip, the deck (0 for
 	// all) and how many results show.
-	// session is what this round of studying has done, for its summary;
-	// doneShown is set once the summary has started counting up.
-	session   session
-	doneShown bool
+	// session is what this round of studying has done, for its summary.
+	session session
 	// cram is the pile of starred cards being gone through (收藏复习), the
 	// next first, while cramMode lasts; cramTotal and cramKnown count the
 	// pile's cards and those known. starred is the starred cards' ids,
@@ -111,7 +109,8 @@ type app struct {
 	// kept until the page opens again.
 	drafts map[string]string
 
-	query string
+	// query is what is typed in 词库's search.
+	query *ui.Signal[string]
 	found *search
 	// details are the card pages\' cards, read once.
 	details  map[int64]library.Detail
@@ -119,15 +118,12 @@ type app struct {
 	wordDeck int64
 	// wordList is the 词库 tab's list, which builds only the rows in view;
 	// wordKey what chose its rows last.
-	wordList ui.ListState
+	wordList *ui.ListElement[library.Entry, int64]
 	wordKey  wordKey
-	// topicList is the list of a topic's page, topicOpen its topic.
-	topicList ui.ListState
-	topicOpen string
 
 	// dotHover is the day of the month the streak's dots are pointed at,
 	// barHover one past the time chart's column pointed at; 0 for none.
-	dotHover, barHover int
+	dotHover, barHover *ui.Signal[int]
 
 	screen   screen
 	deck     library.Deck
@@ -139,32 +135,38 @@ type app struct {
 	cardErr  string
 	// offset is the card's, as MyGo's Draggable moves it: the middle, or
 	// away in a rating's direction once answered.
-	offset ui.Point
+	offset *ui.Signal[ui.Point]
+	// shown is where the card shows, as it is dragged and as it glides.
+	shown *ui.Signal[ui.Point]
 	// leaving is the rating the card is going away with, until it is gone.
 	leaving library.Rating
 	// armed is the answer a drag has gone far enough to give.
 	armed library.Rating
-	guide bool
+	// guide is while the guide's sheet is open.
+	guide *ui.Signal[bool]
 	// touring is while the tour lights the header's buttons; tourStep is
 	// the one lit, and pill measures them (tour.go).
 	touring  bool
 	tourStep int
-	pill     [pillButtons]ui.Handle
+	pill     [pillButtons]ui.Element
 	// locked keeps the cards still: no swipe or arrow key answers them,
 	// and no gesture or key (Android's back swipe from a screen edge,
 	// Escape) leaves the page; a tap still turns a card, and the page's
 	// own back button still goes back.
 	locked bool
-	// guideStart is when the guide's demo started playing, on the view's
-	// clock; zero until it shows.
-	guideStart time.Time
 	// cardBox measures the card, to center what it holds.
-	cardBox ui.Handle
-	// imgMax is how tall the card\'s pictures may be.
-	imgMax float32
+	cardBox ui.Element
 
 	bitmaps map[string]*ui.Bitmap
 	sounds  map[string]*audio.Sound
+
+	// ver counts the changes of the state above, which handlers make: the
+	// parts of the view that show it are made again as it moves (live.go).
+	ver *ui.Signal[int]
+	// typed counts the settings saved from a box as it is typed in, which
+	// don't make the page anew (saveQuietly): what shows their effect
+	// follows it.
+	typed *ui.Signal[int]
 }
 
 func newApp() *app {
@@ -180,6 +182,14 @@ func newApp() *app {
 		nav:       ui.NewRouter("/"),
 		filter:    library.AllCards,
 		sounds:    map[string]*audio.Sound{},
+		query:     ui.NewSignal(""),
+		offset:    ui.NewSignal(ui.Point{}),
+		shown:     ui.NewSignal(ui.Point{}),
+		guide:     ui.NewSignal(false),
+		ver:       ui.NewSignal(0),
+		typed:     ui.NewSignal(0),
+		dotHover:  ui.NewSignal(0),
+		barHover:  ui.NewSignal(0),
 	}
 }
 
@@ -245,7 +255,7 @@ func (a *app) pickPackage() {
 				{Name: "Anki 牌组 (*.apkg, *.colpkg)", Extensions: []string{"apkg", "colpkg"}},
 			},
 		})
-		win.Update(func() {
+		a.update(win, func() {
 			if err != nil {
 				a.status = "无法打开文件对话框：" + err.Error() + "。可以把 .apkg 文件拖进窗口。"
 				return
@@ -283,7 +293,7 @@ func (a *app) importFile(path string) {
 				return
 			}
 			last = pct
-			win.Update(func() {
+			a.update(win, func() {
 				if a.busy {
 					a.status = fmt.Sprintf("正在导入 %s … %d%%", name, pct)
 				}
@@ -293,7 +303,7 @@ func (a *app) importFile(path string) {
 		if err == nil {
 			lib.PruneMedia() // what the package carried that no card uses
 		}
-		win.Update(func() {
+		a.update(win, func() {
 			a.busy = false
 			a.status = ""
 			if err != nil {
@@ -371,7 +381,7 @@ func (a *app) confirmDelete(d library.Deck) {
 			Buttons:      []string{"删除", "取消"},
 			CancelButton: 1,
 		})
-		win.Update(func() {
+		a.update(win, func() {
 			if err != nil || res.Button != 0 {
 				return
 			}
@@ -397,7 +407,7 @@ func (a *app) openDeck(d library.Deck) {
 	a.cramMode = false
 	a.session = session{started: time.Now()}
 	a.answered, a.doneFor = 0, 0
-	a.guide, a.guideStart = a.lib.Setting(guideSeen) != "1", time.Time{}
+	a.guide.Set(a.lib.Setting(guideSeen) != "1")
 	a.locked = a.lib.Setting(settingLock) == "1"
 	a.touring = false
 	a.loadCard()
@@ -406,7 +416,6 @@ func (a *app) openDeck(d library.Deck) {
 
 // loadCard shows the next card of the deck, in the middle.
 func (a *app) loadCard() {
-	a.doneShown = false
 	if a.cramMode {
 		a.loadCram()
 		return
@@ -419,7 +428,8 @@ func (a *app) loadCard() {
 	}
 	a.counts = a.lib.Counts(a.deck, now)
 	a.flipped = false
-	a.offset = ui.Point{}
+	a.offset.Set(ui.Point{})
+	a.shown.Set(ui.Point{})
 	a.leaving = 0
 	a.shownAt = now
 	if card == nil {
@@ -432,7 +442,7 @@ func (a *app) loadCard() {
 			}
 		}
 	}
-	if !a.guide {
+	if !a.guide.Peek() {
 		a.playFirst(card.Question.Blocks)
 	}
 }
@@ -488,7 +498,7 @@ func abs(v float32) float32 {
 // carry it (MyGo's Draggable projects the pointer's velocity): away in a
 // rating's direction once far enough, else back to the middle.
 func (a *app) snap(p ui.Point) ui.Point {
-	if a.guide || a.touring {
+	if a.guide.Peek() || a.touring {
 		return ui.Point{}
 	}
 	if d, ok, along := swipeAt(p); ok && along >= 1 {
@@ -500,15 +510,16 @@ func (a *app) snap(p ui.Point) ui.Point {
 
 // rate sends the card away as a key does, as a swipe would.
 func (a *app) rate(r library.Rating) {
-	if a.card == nil || a.leaving != 0 || a.guide || a.touring || a.locked {
+	if a.card == nil || a.leaving != 0 || a.guide.Peek() || a.touring || a.locked {
 		return
 	}
 	a.leaving = r
-	a.offset = awayFor(a.ways().dirOf(r))
+	a.offset.Set(awayFor(a.ways().dirOf(r)))
 }
 
 // commit records the answer of a card that has gone, and shows the next.
-func (a *app) commit(c *ui.Context) {
+func (a *app) commit() {
+	c := ui.Current()
 	r := a.leaving
 	if a.card == nil || r == 0 {
 		return
@@ -535,7 +546,8 @@ func (a *app) commit(c *ui.Context) {
 
 // suspendCurrent takes the card on screen out of study and shows the
 // next; the toast can put it back.
-func (a *app) suspendCurrent(c *ui.Context) {
+func (a *app) suspendCurrent() {
+	c := ui.Current()
 	if a.card == nil || a.leaving != 0 {
 		return
 	}
@@ -584,7 +596,7 @@ func (a *app) back() {
 func (a *app) leaveStudy() {
 	a.screen = screenHome
 	a.card = nil
-	a.guide = false
+	a.guide.Set(false)
 	a.touring = false
 	studied := a.deck.Name
 	a.refreshDecks(func(d library.Deck) bool {
@@ -595,15 +607,6 @@ func (a *app) leaveStudy() {
 // openCard shows a card's page.
 func (a *app) openCard(id int64) {
 	a.nav.Push(fmt.Sprintf("/card/%d", id))
-}
-
-// keepLocked returns to the study page, locked, when the router has gone
-// back from it by a key or a gesture (its own button leaves anyway).
-func (a *app) keepLocked(c *ui.Context) {
-	if a.locked && a.screen == screenStudy && a.nav.Path() != "/study" && a.nav.CanGoForward() {
-		a.nav.Forward()
-		c.Toast("已锁定")
-	}
 }
 
 // setLocked locks the study page, so that no swipe or key answers a card
@@ -624,7 +627,7 @@ func (a *app) setLocked(on bool) {
 }
 
 func (a *app) closeGuide() {
-	a.guide = false
+	a.guide.Set(false)
 	a.lib.SetSetting(guideSeen, "1")
 	a.maybeTour()
 	if a.card != nil {

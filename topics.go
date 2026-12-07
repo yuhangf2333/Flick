@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"flick/internal/anki"
@@ -192,116 +193,117 @@ func (a *app) addTopic(t topic) {
 }
 
 // topicsView is the 专题 tab: a card for each topic.
-func (a *app) topicsView(c *ui.Context, p palette) {
-	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).Padding(0, pagePad, 32, pagePad).Children(func() {
-			ui.Text(c, "专题").FontSize(34).FontWeight(700).LetterSpacing(-0.8).LineHeight(1.18).Margin(18, 0, 6, 0)
-			for i, t := range topics {
-				ui.Column(c.Key("t"+t.id)).Margin(12, 0, 0, 0).Transition(rise(i)).Children(func() {
-					a.topicTile(c, p, t)
-				})
-			}
+func (a *app) topicsView() {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Column().Style(s.Padding(0, pagePad, 32, pagePad)).Children(func() {
+			ui.Text("专题").Style(s.FontSize(34), s.FontWeight(700), s.LetterSpacing(-0.8), s.LineHeight(1.18), s.Margin(18, 0, 6, 0))
+			a.live(func(p palette) {
+				for i, t := range topics {
+					ui.Column().Key("t"+t.id).Style(s.Margin(12, 0, 0, 0), rise(i)).Children(func() {
+						a.topicTile(p, t)
+					})
+				}
+			})
 		})
 	})
 }
 
 // topicTile is a topic: its icon, title and size, a few of its words, and
 // how far it is learned once added.
-func (a *app) topicTile(c *ui.Context, p palette, t topic) {
+func (a *app) topicTile(p palette, t topic) {
 	n := len(t.cards())
 	deck, added := a.topicDeck(t)
-	b := ui.ButtonBase(c.Key("topic-"+t.id)).Radius(24).Padding(18, 18, 18, 18).Gap(14).
-		AlignItems(ui.Center).FocusRing(false).Label(t.title)
-	respond(b, p.card, p.card.MixOklab(p.ink, 0.04), 0.98)
+	b := ui.ButtonBase().Style(s.Radius(24), s.Padding(18, 18, 18, 18), s.Gap(14), s.Align(s.Center),
+		respond(p.card, p.card.MixOklab(p.ink, 0.04), 0.98)).FocusRing(false).Label(t.title)
 	b.Children(func() {
-		ui.Box(c).Size(52, 52).Radius(16).Center().Background(p.raised).Shrink(0).Children(func() {
-			tinted(c, t.icon, t.hue, 32)
+		ui.Box().Style(size(52), s.Radius(16), s.Align(s.Center), s.Justify(s.Center), s.Background(p.raised), s.NoShrink(true)).Children(func() {
+			tinted(t.icon, t.hue, 32)
 		})
-		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, t.title).FontSize(17).FontWeight(650).LetterSpacing(-0.2).SingleLine()
-			ui.Text(c, t.sample(4)).Font(serif).FontSize(14).TextColor(p.subtle).SingleLine()
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4)).Children(func() {
+			ui.Text(t.title).Style(s.FontSize(17), s.FontWeight(650), s.LetterSpacing(-0.2), s.SingleLine(true))
+			ui.Text(t.sample(4)).Style(s.Font(serif), s.FontSize(14), s.TextColor(p.subtle), s.SingleLine(true))
 			if added {
 				learned := a.stats[deck.ID].Learned
-				progress(c, float64(learned)/float64(max(a.totals[deck.ID], 1)), "已学", p).Margin(6, 0, 0, 0)
+				progress(float64(learned)/float64(max(a.totals[deck.ID], 1)), "已学", p).Style(s.Margin(6, 0, 0, 0))
 			}
 		})
 		label := fmt.Sprint(n)
 		if added {
 			label = fmt.Sprintf("%d/%d", a.stats[deck.ID].Learned, a.totals[deck.ID])
 		}
-		ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(p.sub).FontFeatures("tnum").Shrink(0)
+		ui.Text(label).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(p.sub), s.FontFeatures("tnum"), s.NoShrink(true))
 	})
-	if b.Clicked() {
-		a.nav.Push("/topic/" + t.id)
-	}
+	b.OnClick(func() { a.nav.Push("/topic/" + t.id) })
 }
 
 // topicPage is a topic opened: what it is, all its words, and the button
 // that adds it and starts, or continues it.
-func (a *app) topicPage(c *ui.Context, p palette, id string) {
+func (a *app) topicPage(id string) {
 	t, ok := topicByID(id)
 	cards := t.cards()
-	if a.topicOpen != id {
-		// Another topic: start at its top, not where the last one was.
-		a.topicOpen, a.topicList = id, ui.ListState{}
-	}
-	ui.Column(c).Fill().Children(func() {
-		ui.Row(c).Padding(16, pagePad, 0, pagePad).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
-			if circle(c.Key("topic-back"), iconBack, "返回", 40, p.fill, p).Clicked() {
-				a.nav.Back()
-			}
-			ui.Box(c).Grow(1)
-			if d, added := a.topicDeck(t); ok && added {
-				circle(c.Key("topic-more"), iconDots, "更多", 40, p.fill, p).PopoverMenuButton(func(m *ui.Menu) {
-					if m.Item("移除这个专题…").Chosen() {
-						a.confirmDelete(d)
-					}
-				})
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		a.live(func(p palette) {
+			ui.Row().Style(s.Padding(16, pagePad, 0, pagePad), s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+				circle(iconBack, "返回", 40, p.fill, p).OnClick(a.nav.Back)
+				ui.Box().Style(s.Grow(1))
+				if d, added := a.topicDeck(t); ok && added {
+					circle(iconDots, "更多", 40, p.fill, p).PopoverMenuButton(func(m *ui.Menu) {
+						m.Item("移除这个专题…").OnClick(a.on(func() { a.confirmDelete(d) }))
+					})
+				}
+			})
+			if !ok {
+				ui.Text("找不到这个专题").Style(s.FontSize(15), s.TextColor(p.sub), s.AlignSelf(s.Center), s.Margin(80, 0, 0, 0))
 			}
 		})
 		if !ok {
-			ui.Text(c, "找不到这个专题").FontSize(15).TextColor(p.sub).AlignSelf(ui.Center).Margin(80, 0, 0, 0)
 			return
 		}
-		ui.List(c.Key("topic-words"), &a.topicList, len(cards)+1).Grow(1).Basis(0).Padding(0, pagePad, 24, pagePad).
-			Rows(func(row ui.ListRow) {
-				if row.Index == 0 {
-					a.topicHero(c, p, t, len(cards))
+		// The first row is the topic's top; the rest its cards.
+		rows := make([]int, len(cards)+1)
+		for i := range rows {
+			rows[i] = i
+		}
+		ui.List(rows, func(i int) int { return i }, func(i int, _ ui.ListRow) {
+			a.themed(func(p palette) {
+				if i == 0 {
+					a.topicHero(p, t, len(cards))
 					return
 				}
-				i := row.Index - 1
-				ui.Column(c).Children(func() {
-					if i > 0 {
-						ui.Box(c).Height(1).Background(p.line)
+				ui.Column().Children(func() {
+					if i > 1 {
+						ui.Box().Style(s.Height(1), s.Background(p.line))
 					}
-					topicWord(c, p, i, cards[i])
+					topicWord(p, i-1, cards[i-1])
 				})
 			})
-		a.topicAction(c, p, t)
+		}).Style(s.Grow(1), s.Basis(0), s.Padding(0, pagePad, 24, pagePad))
+		safe := ui.Current().SafeArea()
+		a.live(func(p palette) { a.topicAction(p, t, safe.Get().Bottom) })
 	})
 }
 
 // topicHero is the top of a topic's page: its tile, title and size.
-func (a *app) topicHero(c *ui.Context, p palette, t topic, n int) {
-	ui.Column(c).Padding(14, 0, 10, 0).Children(func() {
-		ui.Box(c).Size(64, 64).Radius(20).Center().Background(p.card).Children(func() {
-			tinted(c, t.icon, t.hue, 40)
+func (a *app) topicHero(p palette, t topic, n int) {
+	ui.Column().Style(s.Padding(14, 0, 10, 0)).Children(func() {
+		ui.Box().Style(size(64), s.Radius(20), s.Align(s.Center), s.Justify(s.Center), s.Background(p.card)).Children(func() {
+			tinted(t.icon, t.hue, 40)
 		})
-		ui.Text(c, t.title).FontSize(28).FontWeight(700).LetterSpacing(-0.6).LineHeight(1.2).Wrap().Margin(16, 0, 0, 0)
-		ui.Textf(c, "%d 张", n).FontSize(13.5).FontWeight(500).TextColor(p.sub).FontFeatures("tnum").Margin(4, 0, 0, 0)
+		ui.Text(t.title).Style(s.FontSize(28), s.FontWeight(700), s.LetterSpacing(-0.6), s.LineHeight(1.2), s.Margin(16, 0, 0, 0))
+		ui.Textf("%d 张", n).Style(s.FontSize(13.5), s.FontWeight(500), s.TextColor(p.sub), s.FontFeatures("tnum"), s.Margin(4, 0, 0, 0))
 	})
 }
 
 // topicWord is a card of a topic in its page's list: its number, the
 // front in the serif with its hint, and the answer in gray.
-func topicWord(c *ui.Context, p palette, i int, w topicCard) {
-	ui.Row(c).Padding(11, 0, 11, 0).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, "%02d", i+1).FontSize(12).FontWeight(600).TextColor(p.muted).Width(22).FontFeatures("tnum")
-		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, w.front).Font(serif).FontSize(17).SingleLine().Shrink(1)
+func topicWord(p palette, i int, w topicCard) {
+	ui.Row().Style(s.Padding(11, 0, 11, 0), s.Gap(12), s.Align(s.Center)).Children(func() {
+		ui.Textf("%02d", i+1).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.muted), s.Width(22), s.FontFeatures("tnum"))
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(w.front).Style(s.Font(serif), s.FontSize(17), s.SingleLine(true), s.Shrink(1))
 				if w.hint != "" {
-					ui.Text(c, w.hint).FontSize(12.5).TextColor(p.sub).SingleLine().Shrink(1)
+					ui.Text(w.hint).Style(s.FontSize(12.5), s.TextColor(p.sub), s.SingleLine(true), s.Shrink(1))
 				}
 			})
 			back := w.back
@@ -312,17 +314,17 @@ func topicWord(c *ui.Context, p palette, i int, w topicCard) {
 				}
 				back = strings.Join(forms, " · ")
 			}
-			ui.Text(c, back).FontSize(13).TextColor(p.subtle).SingleLine()
+			ui.Text(back).Style(s.FontSize(13), s.TextColor(p.subtle), s.SingleLine(true))
 		})
 	})
 }
 
 // topicAction is the bar along the bottom of a topic's page: add and
 // start, or how much is left and continue.
-func (a *app) topicAction(c *ui.Context, p palette, t topic) {
-	_, _, bottom, _ := c.SafeArea()
-	ui.Column(c).Shrink(0).Padding(12, pagePad, 14+bottom, pagePad).Margin(0, 0, -bottom, 0).Background(p.bg).Children(func() {
-		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Height(1).Background(p.line)
+func (a *app) topicAction(p palette, t topic, bottom float32) {
+	c := ui.Current()
+	ui.Column().Style(s.NoShrink(true), s.Padding(12, pagePad, 14+bottom, pagePad), s.Margin(0, 0, -bottom, 0), s.Background(p.bg)).Children(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(1), s.Background(p.line))
 		label, note := "开始", ""
 		d, added := a.topicDeck(t)
 		if added {
@@ -335,21 +337,21 @@ func (a *app) topicAction(c *ui.Context, p palette, t topic) {
 				label = "今天刷完了"
 			}
 		}
-		b := ui.ButtonBase(c.Key("topic-go")).Height(50).Radius(25).Center().Gap(8).TextColor(p.onSolid).Label(label)
-		respond(b, p.solid, p.solidHover, 0.98)
+		b := ui.ButtonBase().Style(s.Height(50), s.Radius(25), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.TextColor(p.onSolid),
+			respond(p.solid, p.solidHover, 0.98)).Label(label)
 		b.Children(func() {
-			ui.Icon(c, iconArrow).Size(16, 16)
-			ui.Text(c, label).FontSize(15.5).FontWeight(650)
+			ui.Icon(iconArrow).Style(size(16))
+			ui.Text(label).Style(s.FontSize(15.5), s.FontWeight(650))
 			if note != "" {
-				ui.Text(c, note).FontSize(14).FontWeight(500).TextColor(p.onSolid.Alpha(0.6)).FontFeatures("tnum")
+				ui.Text(note).Style(s.FontSize(14), s.FontWeight(500), s.TextColor(p.onSolid.Alpha(0.6)), s.FontFeatures("tnum"))
 			}
 		})
-		if b.Clicked() {
+		b.OnClick(a.on(func() {
 			if added && a.dues[d.ID].Total() == 0 {
 				c.Toast("今天这个专题没有要刷的了")
 				return
 			}
 			a.addTopic(t)
-		}
+		}))
 	})
 }

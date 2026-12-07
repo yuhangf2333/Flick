@@ -52,8 +52,8 @@ func icon(name string, hue float64) *ui.SVG {
 }
 
 // tinted shows an icon in another hue.
-func tinted(c *ui.Context, name string, hue float64, size float32) ui.Element {
-	return ui.Image(c, icon(name, hue)).Size(size, size)
+func tinted(name string, hue float64, side float32) ui.Element {
+	return ui.Image(icon(name, hue)).Style(size(side))
 }
 
 // recolor moves every coloured shade of an SVG to hue; white, black and

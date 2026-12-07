@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"flick/internal/library"
@@ -31,6 +32,8 @@ type fitJob struct {
 	fit      library.Fit
 	err      error
 	cancel   context.CancelFunc
+	// shown is progress, for the window to follow.
+	shown *ui.Signal[float64]
 }
 
 func (j *fitJob) state() (progress float64, done bool, fit library.Fit, err error) {
@@ -48,24 +51,25 @@ func (a *app) fitReviews() int {
 	return a.fitCount
 }
 
-// startFit fits the parameters to the review history on a goroutine; c
-// asks for frames as it goes.
-func (a *app) startFit(c *ui.Context) {
+// startFit fits the parameters to the review history on a goroutine,
+// which tells the window how far it is as it goes.
+func (a *app) startFit() {
+	c := ui.Current()
 	h := a.lib.History()
 	ctx, cancel := context.WithCancel(context.Background())
-	j := &fitJob{cancel: cancel}
+	j := &fitJob{cancel: cancel, shown: ui.NewSignal(0.0)}
 	a.fitting = j
 	go func() {
 		fit, err := h.Fit(ctx, time.Now(), func(done float64) {
 			j.mu.Lock()
 			j.progress = done
 			j.mu.Unlock()
-			c.Invalidate()
+			c.Post(func() { j.shown.Set(done) })
 		})
 		j.mu.Lock()
 		j.done, j.fit, j.err, j.progress = true, fit, err, 1
 		j.mu.Unlock()
-		c.Invalidate()
+		c.Post(a.bump)
 	}()
 }
 
@@ -105,21 +109,21 @@ func improves(f library.Fit) bool {
 }
 
 // fitSection is the group on the 记忆算法 page.
-func (a *app) fitSection(c *ui.Context, p palette) {
-	group(c, p, "按你的记录调整", func() {
-		ui.Column(c.Key("fit")).Padding(14, 0, 15, 0).Children(func() {
+func (a *app) fitSection(p palette) {
+	group(p, "按你的记录调整", func() {
+		ui.Column().Key("fit").Style(s.Padding(14, 0, 15, 0)).Children(func() {
 			current, custom := a.lib.CurrentFit()
 			if j := a.fitting; j != nil {
-				progress, done, fit, err := j.state()
+				_, done, fit, err := j.state()
 				switch {
 				case !done:
-					a.fitRunning(c, p, progress)
+					a.fitRunning(p, j.shown)
 				case errors.Is(err, library.ErrTooFewReviews):
 					a.stopFit()
 				case err != nil:
-					a.fitFailed(c, p, err)
+					a.fitFailed(p, err)
 				default:
-					a.fitResult(c, p, fit)
+					a.fitResult(p, fit)
 				}
 				if a.fitting != nil {
 					return
@@ -128,151 +132,140 @@ func (a *app) fitSection(c *ui.Context, p palette) {
 			n := a.fitReviews()
 			switch {
 			case custom:
-				a.fitInUse(c, p, current)
+				a.fitInUse(p, current)
 			case n < library.MinFitReviews:
-				a.fitWaiting(c, p, n)
+				a.fitWaiting(p, n)
 			default:
-				a.fitReady(c, p, n)
+				a.fitReady(p, n)
 			}
 		})
 	})
 }
 
 // fitTitle is the section's line in bold, and a figure at its end.
-func fitTitle(c *ui.Context, p palette, title, figure string) {
-	ui.Row(c).AlignItems(ui.Baseline).Justify(ui.SpaceBetween).Gap(10).Children(func() {
-		ui.Text(c, title).FontSize(15).FontWeight(600).Shrink(1)
+func fitTitle(p palette, title, figure string) {
+	ui.Row().Style(s.Align(s.Baseline), s.Justify(s.SpaceBetween), s.Gap(10)).Children(func() {
+		ui.Text(title).Style(s.FontSize(15), s.FontWeight(600), s.Shrink(1))
 		if figure != "" {
-			ui.Text(c, figure).FontSize(13).FontWeight(600).TextColor(p.subtle).FontFeatures("tnum").SingleLine()
+			ui.Text(figure).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(p.subtle), s.FontFeatures("tnum"), s.SingleLine(true))
 		}
 	})
 }
 
-func fitNote(c *ui.Context, p palette, text string) {
-	ui.Text(c, text).FontSize(12.5).TextColor(p.sub).LineHeight(1.5).Wrap().Margin(6, 0, 0, 0)
+func fitNote(p palette, text string) {
+	ui.Text(text).Style(s.FontSize(12.5), s.TextColor(p.sub), s.LineHeight(1.5), s.Margin(6, 0, 0, 0))
 }
 
 // track is a thin bar filled to done (0..1), gliding when it changes.
-func track(c *ui.Context, p palette, key string, done float64, fill ui.Color) {
-	ui.Box(c.Key(key)).Height(6).Radius(3).Background(p.track).Clip().Margin(12, 0, 2, 0).Children(func() {
-		bar := ui.Box(c).Height(6).Radius(3).Background(fill)
-		bar.WidthPercent(bar.AnimateTo("w", float32(100*min(1, max(0, done))), ui.Smooth))
+func track(p palette, key string, done func() float64, fill s.Color) {
+	w := ui.AnimateTo(func() float32 { return float32(100 * min(1, max(0, done()))) }, ui.Smooth)
+	ui.Box().Key(key).Style(s.Height(6), s.Radius(3), s.Background(p.track), s.Overflow(s.Clip), s.Margin(12, 0, 2, 0)).Children(func() {
+		ui.Box().Style(s.Height(6), s.Radius(3), s.Background(fill), s.Width(func() s.Length { return s.Percent(w.Get()) }))
 	})
 }
 
 // actions is a row of buttons under a state.
-func actions(c *ui.Context, buttons func()) {
-	ui.Row(c).Gap(8).Margin(14, 0, 0, 0).Children(buttons)
+func actions(buttons func()) {
+	ui.Row().Style(s.Gap(8), s.Margin(14, 0, 0, 0)).Children(buttons)
 }
 
-func (a *app) fitWaiting(c *ui.Context, p palette, n int) {
-	fitTitle(c, p, fmt.Sprintf("还差 %d 次复习", library.MinFitReviews-n), fmt.Sprintf("%d / %d", n, library.MinFitReviews))
-	track(c, p, "waiting", float64(n)/float64(library.MinFitReviews), p.accentSoft.MixOklab(p.accent, 0.35))
+func (a *app) fitWaiting(p palette, n int) {
+	fitTitle(p, fmt.Sprintf("还差 %d 次复习", library.MinFitReviews-n), fmt.Sprintf("%d / %d", n, library.MinFitReviews))
+	track(p, "waiting", func() float64 { return float64(n) / float64(library.MinFitReviews) }, p.accentSoft.MixOklab(p.accent, 0.35))
 }
 
-func (a *app) fitReady(c *ui.Context, p palette, n int) {
-	fitTitle(c, p, fmt.Sprintf("可以按你的 %d 次复习调整", n), "")
-	actions(c, func() {
-		if primary(c.Key("start"), nil, "开始调整", p).Clicked() {
-			a.startFit(c)
-		}
+func (a *app) fitReady(p palette, n int) {
+	fitTitle(p, fmt.Sprintf("可以按你的 %d 次复习调整", n), "")
+	actions(func() {
+		primary(nil, "开始调整", p).OnClick(a.on(func() { a.startFit() }))
 	})
 }
 
-func (a *app) fitRunning(c *ui.Context, p palette, progress float64) {
-	fitTitle(c, p, "正在调整…", fmt.Sprintf("%.0f%%", progress*100))
-	track(c, p, "running", progress, p.accent)
-	actions(c, func() {
-		if soft(c.Key("stop"), nil, "停下", "", p).Clicked() {
-			a.stopFit()
-		}
+func (a *app) fitRunning(p palette, progress *ui.Signal[float64]) {
+	ui.Row().Style(s.Align(s.Baseline), s.Justify(s.SpaceBetween), s.Gap(10)).Children(func() {
+		ui.Text("正在调整…").Style(s.FontSize(15), s.FontWeight(600), s.Shrink(1))
+		ui.Text(func() string { return fmt.Sprintf("%.0f%%", progress.Get()*100) }).
+			Style(s.FontSize(13), s.FontWeight(600), s.TextColor(p.subtle), s.FontFeatures("tnum"), s.SingleLine(true))
+	})
+	track(p, "running", progress.Get, p.accent)
+	actions(func() {
+		soft(nil, "停下", "", p).OnClick(a.on(func() { a.stopFit() }))
 	})
 }
 
-func (a *app) fitFailed(c *ui.Context, p palette, err error) {
+func (a *app) fitFailed(p palette, err error) {
 	if errors.Is(err, context.Canceled) {
 		a.stopFit()
 		return
 	}
-	fitTitle(c, p, "没调成", "")
-	fitNote(c, p, err.Error())
-	actions(c, func() {
-		if soft(c.Key("retry"), nil, "再试一次", "", p).Clicked() {
-			a.startFit(c)
-		}
+	fitTitle(p, "没调成", "")
+	fitNote(p, err.Error())
+	actions(func() {
+		soft(nil, "再试一次", "", p).OnClick(a.on(func() { a.startFit() }))
 	})
 }
 
 // fitResult is a finished fit, not used yet: how well each set of
 // parameters predicts the history, and the choice.
-func (a *app) fitResult(c *ui.Context, p palette, fit library.Fit) {
+func (a *app) fitResult(p palette, fit library.Fit) {
 	if !improves(fit) {
-		fitTitle(c, p, "默认参数已经很合你", "")
-		actions(c, func() {
-			if soft(c.Key("ok"), nil, "好", "", p).Clicked() {
-				a.stopFit()
-			}
+		fitTitle(p, "默认参数已经很合你", "")
+		actions(func() {
+			soft(nil, "好", "", p).OnClick(a.on(func() { a.stopFit() }))
 		})
 		return
 	}
-	fitTitle(c, p, "调整好了", fmt.Sprintf("准了 %.0f%%", better(fit)*100))
-	misses(c, p, fit)
-	actions(c, func() {
-		if primary(c.Key("use"), nil, "用新参数", p).Clicked() {
-			a.useFit(&fit)
-		}
-		if soft(c.Key("skip"), nil, "先不用", "", p).Clicked() {
-			a.stopFit()
-		}
+	fitTitle(p, "调整好了", fmt.Sprintf("准了 %.0f%%", better(fit)*100))
+	misses(p, fit)
+	actions(func() {
+		primary(nil, "用新参数", p).OnClick(a.on(func() { a.useFit(&fit) }))
+		soft(nil, "先不用", "", p).OnClick(a.on(func() { a.stopFit() }))
 	})
 }
 
 // misses compares how far the defaults' and the fit's predictions are from
 // what the user remembered, as bars.
-func misses(c *ui.Context, p palette, fit library.Fit) {
+func misses(p palette, fit library.Fit) {
 	top := max(fit.Default.RMSE, fit.Fitted.RMSE, 1e-9)
-	ui.Column(c.Key("misses")).Gap(9).Margin(14, 0, 0, 0).Children(func() {
+	ui.Column().Key("misses").Style(s.Gap(9), s.Margin(14, 0, 0, 0)).Children(func() {
 		for i, m := range []struct {
 			name string
 			v    float64
-			fill ui.Color
+			fill s.Color
 		}{
 			{"默认参数", fit.Default.RMSE, p.column},
 			{"你的参数", fit.Fitted.RMSE, p.accent},
 		} {
-			ui.Row(c.Key(m.name)).Height(18).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, m.name).FontSize(12.5).TextColor(p.subtle).Width(56).SingleLine()
+			ui.Row().Key(m.name).Style(s.Height(18), s.Gap(10), s.Align(s.Center)).Children(func() {
+				ui.Text(m.name).Style(s.FontSize(12.5), s.TextColor(p.subtle), s.Width(56), s.SingleLine(true))
 				// Each bar slides out of the start of its clipped lane, the
 				// fit's a moment after the defaults'.
-				ui.Box(c).Grow(1).Basis(0).Height(8).Radius(4).Clip().Children(func() {
-					ui.Box(c).Height(8).Radius(4).Background(m.fill).WidthPercent(float32(100 * m.v / top)).
-						Transition(ui.ElementTransition{
-							Enter:        &ui.Motion{XPercent: -100, Opacity: 1},
-							Animation:    &ui.Animation{Spring: ui.SpringOptions{Duration: 700 * time.Millisecond, Bounce: 0.1}, Delay: time.Duration(i) * 140 * time.Millisecond},
+				ui.Box().Style(s.Grow(1), s.Basis(0), s.Height(8), s.Radius(4), s.Overflow(s.Clip)).Children(func() {
+					ui.Box().Style(s.Height(8), s.Radius(4), s.Background(m.fill), s.Width(s.Percent(float32(100*m.v/top))),
+						s.Enter(s.TranslatePercent(-100, 0)),
+						ui.Animate(&ui.Transition{
+							Animation:    ui.Animation{Spring: ui.SpringOptions{Duration: 700 * time.Millisecond, Bounce: 0.1}, Delay: time.Duration(i) * 140 * time.Millisecond},
+							Pose:         true,
 							ExitDuration: -1,
-						})
+						}))
 				})
-				ui.Textf(c, "%.1f%%", m.v*100).FontSize(12.5).FontWeight(600).FontFeatures("tnum").Width(40).TextAlign(ui.End)
+				ui.Textf("%.1f%%", m.v*100).Style(s.FontSize(12.5), s.FontWeight(600), s.FontFeatures("tnum"), s.Width(40), s.TextAlign(s.End))
 			})
 		}
 	})
 }
 
 // fitInUse is a fit the library schedules with.
-func (a *app) fitInUse(c *ui.Context, p palette, fit library.Fit) {
-	fitTitle(c, p, fmt.Sprintf("已按你的 %d 次复习调整", fit.Reviews), "")
-	fitNote(c, p, fmt.Sprintf("%d月%d日调整 · 预测偏差 %.1f%% → %.1f%%", fit.At.Month(), fit.At.Day(), fit.Default.RMSE*100, fit.Fitted.RMSE*100))
+func (a *app) fitInUse(p palette, fit library.Fit) {
+	fitTitle(p, fmt.Sprintf("已按你的 %d 次复习调整", fit.Reviews), "")
+	fitNote(p, fmt.Sprintf("%d月%d日调整 · 预测偏差 %.1f%% → %.1f%%", fit.At.Month(), fit.At.Day(), fit.Default.RMSE*100, fit.Fitted.RMSE*100))
 	more := a.fitReviews() - fit.Reviews
-	actions(c, func() {
+	actions(func() {
 		note := ""
 		if more > 0 {
 			note = fmt.Sprintf("+%d", more)
 		}
-		if soft(c.Key("refit"), nil, "重新调整", note, p).Clicked() {
-			a.startFit(c)
-		}
-		if soft(c.Key("reset"), nil, "恢复默认", "", p).Clicked() {
-			a.useFit(nil)
-		}
+		soft(nil, "重新调整", note, p).OnClick(a.on(func() { a.startFit() }))
+		soft(nil, "恢复默认", "", p).OnClick(a.on(func() { a.useFit(nil) }))
 	})
 }

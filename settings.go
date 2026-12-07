@@ -5,6 +5,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
@@ -35,142 +36,141 @@ var sections = map[string]settingsSection{
 var iconChevron = lineIcon(`<path d="m9.5 6 6 6-6 6"/>`)
 
 // settingsView is the 设置 tab's directory.
-func (a *app) settingsView(c *ui.Context, p palette) {
-	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).Padding(0, pagePad, 32, pagePad).Children(func() {
-			a.plainHeader(c, p, "设置", "Flick 0.1.0")
-			a.notices(c, p)
+func (a *app) settingsView() {
+	c := ui.Current()
+	ui.ScrollView().Style(fill).Children(func() {
+		a.live(func(p palette) {
+			ui.Column().Style(style.Padding(0, pagePad, 32, pagePad)).Children(func() {
+				a.plainHeader(p, "设置", "Flick 0.1.0")
+				a.notices(p)
 
-			directory(c, p, "学习", func() {
-				a.entry(c, p, "plan", fmt.Sprintf("新词 %s · 复习 %s", a.lib.Setting("new_per_day"), a.lib.Setting("reviews_per_day")))
-				rule(c, p)
-				a.entry(c, p, "memory", a.memorySummary())
-				rule(c, p)
-				a.entry(c, p, "swipes", a.ways().short())
-			})
-			directory(c, p, "显示", func() {
-				autoplay := "自动发音"
-				if a.lib.Setting(settingAutoplay) == "0" {
-					autoplay = "不自动发音"
-				}
-				a.entry(c, p, "cards", autoplay)
-			})
-			// The colours, chosen here from three small screens.
-			ui.Text(c, "外观").FontSize(13).FontWeight(600).TextColor(p.sub).Margin(22, 0, 8, 4)
-			a.themeChoice(c, p)
-			directory(c, p, "数据", func() {
-				total := 0
-				for _, d := range a.lib.Decks {
-					if a.topLevel(d) {
-						total += a.totals[d.ID]
+				directory(p, "学习", func() {
+					a.entry(p, "plan", fmt.Sprintf("新词 %s · 复习 %s", a.lib.Setting("new_per_day"), a.lib.Setting("reviews_per_day")))
+					rule(p)
+					a.entry(p, "memory", a.memorySummary())
+					rule(p)
+					a.entry(p, "swipes", a.ways().short())
+				})
+				directory(p, "显示", func() {
+					autoplay := "自动发音"
+					if a.lib.Setting(settingAutoplay) == "0" {
+						autoplay = "不自动发音"
 					}
-				}
-				a.entry(c, p, "decks", fmt.Sprintf("%d 个 · %d 词", len(a.lib.Decks), total))
+					a.entry(p, "cards", autoplay)
+				})
+				// The colours, chosen here from three small screens.
+				ui.Text("外观").Style(style.FontSize(13), style.FontWeight(600), style.TextColor(p.sub), style.Margin(22, 0, 8, 4))
+				a.themeChoice(p)
+				directory(p, "数据", func() {
+					total := 0
+					for _, d := range a.lib.Decks {
+						if a.topLevel(d) {
+							total += a.totals[d.ID]
+						}
+					}
+					a.entry(p, "decks", fmt.Sprintf("%d 个 · %d 词", len(a.lib.Decks), total))
+				})
+				directory(p, "帮助", func() {
+					entryRow(p, iconHelp, "怎么刷", "看演示").OnClick(a.on(a.openGuide))
+					rule(p)
+					entryRow(p, iconHelp, "刷词页右上角的按钮", "再看一遍").OnClick(func() {
+						a.lib.SetSetting(tourSeen, "0")
+						c.Toast("下次进刷词页会再讲一遍")
+					})
+					rule(p)
+					a.entry(p, "about", "0.1.0")
+				})
+				ui.Text("单词和进度只存在这台设备上").Style(style.FontSize(12), style.TextColor(p.faint), style.AlignSelf(style.Center), style.Margin(22, 0, 0, 0))
 			})
-			directory(c, p, "帮助", func() {
-				g := entryRow(c.Key("guide"), p, iconHelp, "怎么刷", "看演示")
-				if g.Clicked() {
-					a.openGuide()
-				}
-				rule(c, p)
-				t := entryRow(c.Key("tour"), p, iconHelp, "刷词页右上角的按钮", "再看一遍")
-				if t.Clicked() {
-					a.lib.SetSetting(tourSeen, "0")
-					c.Toast("下次进刷词页会再讲一遍")
-				}
-				rule(c, p)
-				a.entry(c, p, "about", "0.1.0")
-			})
-			ui.Text(c, "单词和进度只存在这台设备上").FontSize(12).TextColor(p.faint).AlignSelf(ui.Center).Margin(22, 0, 0, 0)
 		})
 	})
 }
 
 // directory is a titled gray card of entries.
-func directory(c *ui.Context, p palette, title string, rows func()) {
-	ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(p.sub).Margin(22, 0, 8, 4)
-	card(c, p).Padding(2, 14).Children(rows)
+func directory(p palette, title string, rows func()) {
+	ui.Text(title).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(p.sub), style.Margin(22, 0, 8, 4))
+	card(p).Style(style.Padding(2, 14)).Children(rows)
 }
 
 // entry is a row of the directory that opens a section's page.
-func (a *app) entry(c *ui.Context, p palette, id, value string) {
+func (a *app) entry(p palette, id, value string) {
 	s := sections[id]
-	if entryRow(c.Key("entry-"+id), p, s.icon, s.title, value).Clicked() {
+	entryRow(p, s.icon, s.title, value).OnClick(func() {
 		a.drafts = nil
 		a.nav.Push("/settings/" + id)
-	}
+	})
 }
 
 // entryRow is an icon on a white tile, a name, what it is set to, and a
 // chevron.
-func entryRow(c *ui.Context, p palette, icon *ui.SVG, title, value string) ui.Element {
-	b := ui.ButtonBase(c).Height(54).Gap(12).AlignItems(ui.Center).Margin(0, -8).Padding(0, 8).Radius(12).
-		FocusRing(false).Label(title)
-	respond(b, ui.Transparent, p.hover, 0.99)
+func entryRow(p palette, icon *ui.SVG, title, value string) ui.Element {
+	b := ui.ButtonBase().FocusRing(false).Label(title).
+		Style(style.Height(54), style.Gap(12), style.Align(style.Center), style.Margin(0, -8), style.Padding(0, 8), style.Radius(12),
+			respond(style.Transparent, p.hover, 0.99))
 	b.Children(func() {
-		ui.Box(c).Size(30, 30).Radius(9).Center().Background(p.raised).TextColor(p.ink).Children(func() {
-			ui.Icon(c, icon).Size(17, 17)
+		ui.Box().Style(size(30), style.Radius(9), centered, style.Background(p.raised), style.TextColor(p.ink)).Children(func() {
+			ui.Icon(icon).Style(size(17))
 		})
-		ui.Text(c, title).FontSize(15).FontWeight(500).SingleLine().Grow(1).Basis(0)
-		ui.Text(c, value).FontSize(13.5).TextColor(p.sub).FontFeatures("tnum").SingleLine().Shrink(1).MaxWidth(190)
-		ui.Row(c).TextColor(p.muted).Children(func() { ui.Icon(c, iconChevron).Size(15, 15) })
+		ui.Text(title).Style(style.FontSize(15), style.FontWeight(500), style.SingleLine(true), grow)
+		ui.Text(value).Style(style.FontSize(13.5), style.TextColor(p.sub), style.FontFeatures("tnum"), style.SingleLine(true), style.Shrink(1), style.MaxWidth(190))
+		ui.Row().Style(style.TextColor(p.muted)).Children(func() { ui.Icon(iconChevron).Style(size(15)) })
 	})
 	return b
 }
 
 // settingsPage is a section's page: a bar with the way back and its
 // name, and what it sets.
-func (a *app) settingsPage(c *ui.Context, p palette, id string) {
+func (a *app) settingsPage(id string) {
 	s, ok := sections[id]
-	a.subPage(c, p, s.title, func() {
+	a.subPage(s.title, func(p palette) {
 		if !ok {
-			ui.Text(c, "没有这一页").TextColor(p.sub)
+			ui.Text("没有这一页").Style(style.TextColor(p.sub))
 			return
 		}
 		switch id {
 		case "plan":
-			a.planPage(c, p)
+			a.planPage(p)
 		case "memory":
-			a.memoryPage(c, p)
+			a.memoryPage(p)
 		case "swipes":
-			a.swipeSettings(c, p)
+			a.swipeSettings(p)
 		case "cards":
-			a.cardsPage(c, p)
+			a.cardsPage(p)
 		case "decks":
-			a.decksPage(c, p)
+			a.decksPage(p)
 		case "about":
-			a.aboutPage(c, p)
+			a.aboutPage(p)
 		}
 	})
 	// The guide, opened here, shows over the page.
-	a.guideSheet(c, p)
+	a.guideSheet("/settings/"+id, func() bool { return true })
 }
 
 // Pages
 //------------------------------------------------------------------
 
-func (a *app) planPage(c *ui.Context, p palette) {
-	group(c, p, "每天", func() {
-		a.stepRow(c, p, "新词", "new_per_day", 0, 200, 5, "%.0f 个")
-		rule(c, p)
-		a.stepRow(c, p, "复习最多", "reviews_per_day", 0, 2000, 50, "%.0f 次")
+func (a *app) planPage(p palette) {
+	group(p, "每天", func() {
+		a.stepRow(p, "新词", "new_per_day", 0, 200, 5, "%.0f 个")
+		rule(p)
+		a.stepRow(p, "复习最多", "reviews_per_day", 0, 2000, 50, "%.0f 次")
 	})
-	group(c, p, "一天从几点开始", func() {
-		a.stepRow(c, p, "新的一天开始于", "day_rollover_hour", 0, 23, 1, "%.0f:00")
+	group(p, "一天从几点开始", func() {
+		a.stepRow(p, "新的一天开始于", "day_rollover_hour", 0, 23, 1, "%.0f:00")
 	})
 }
 
-func (a *app) cardsPage(c *ui.Context, p palette) {
-	group(c, p, "声音", func() {
-		on := a.lib.Setting(settingAutoplay) != "0"
-		settingRow(c, p, "自动播放发音", "", func() {
-			if mobile.Switch(c.Key("autoplay"), &on).Changed() {
+func (a *app) cardsPage(p palette) {
+	group(p, "声音", func() {
+		on := ui.NewSignal(a.lib.Setting(settingAutoplay) != "0")
+		settingRow(p, "自动播放发音", "", func() {
+			mobile.Switch(on, "自动播放发音").Key("autoplay").OnChange(a.on(func() {
 				v := "1"
-				if !on {
+				if !on.Peek() {
 					v = "0"
 				}
 				a.save(settingAutoplay, v)
-			}
+			}))
 		})
 	})
 }
@@ -188,94 +188,88 @@ var themes = []struct {
 
 // themeChoice chooses the colours from a sun, a moon and the system's
 // mark, side by side in one card: the one chosen fills in.
-func (a *app) themeChoice(c *ui.Context, p palette) {
+func (a *app) themeChoice(p palette) {
 	sel := a.lib.Setting(settingTheme)
-	card(c.Key("themes"), p).Padding(6).Children(func() {
-		ui.Row(c).Gap(6).Children(func() {
+	card(p).Style(style.Padding(6)).Children(func() {
+		ui.Row().Style(style.Gap(6)).Children(func() {
 			for _, t := range themes {
 				on := t.value == sel
-				b := ui.ButtonBase(c.Key("theme-" + t.name)).Grow(1).Basis(0).Height(84).Radius(18).Center().Label(t.name)
-				bg, fg := ui.Transparent, p.subtle
+				bg, fg := style.Transparent, p.subtle
 				if on {
 					bg, fg = p.raised, p.ink
 				}
-				respond(b, bg, pick(on, p.raised, p.hover), 0.96)
-				if on {
-					b.Shadow(0, 2, 8, -2, p.shade)
-				}
-				b.TextColor(b.AnimateColor("fg", fg, fade))
+				b := ui.ButtonBase().Key("theme-"+t.name).Label(t.name).
+					Style(grow, style.Height(84), style.Radius(18), centered, style.TextColor(fg), respond(bg, pick(on, p.raised, p.hover), 0.96),
+						style.When(on, style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Spread: -2, Color: p.shade})))
 				b.Children(func() {
-					ui.Column(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						icon := ui.Box(c).Size(28, 28).Center()
-						icon.Children(func() { ui.Icon(c, t.icon).Size(26, 26) })
-						if on {
-							icon.TextColor(p.accent)
-						}
-						t := ui.Text(c, t.name).FontSize(13.5)
-						if on {
-							t.FontWeight(600)
-						}
+					ui.Column().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+						ui.Box().Style(size(28), centered, style.When(on, style.TextColor(p.accent))).Children(func() { ui.Icon(t.icon).Style(size(26)) })
+						ui.Text(t.name).Style(style.FontSize(13.5), style.When(on, style.FontWeight(600)))
 					})
 				})
-				if b.Clicked() && !on {
+				b.OnClick(a.on(func() {
+					if on {
+						return
+					}
 					if err := a.lib.SetSetting(settingTheme, t.value); err != nil {
 						a.status = "保存设置失败：" + err.Error()
 					}
 					applyThemeSetting(a.lib)
-				}
+				}))
 			}
 		})
 	})
 }
 
-func pick(on bool, yes, no ui.Color) ui.Color {
+func pick(on bool, yes, no style.Color) style.Color {
 	if on {
 		return yes
 	}
 	return no
 }
 
-func (a *app) decksPage(c *ui.Context, p palette) {
-	group(c, p, "牌组", func() {
+func (a *app) decksPage(p palette) {
+	group(p, "牌组", func() {
 		if len(a.lib.Decks) == 0 {
-			ui.Text(c, "还没有牌组").FontSize(14).TextColor(p.sub).Margin(16, 0)
+			ui.Text("还没有牌组").Style(style.FontSize(14), style.TextColor(p.sub), style.Margin(16, 0))
 		}
 		for i, d := range a.lib.Decks {
 			if i > 0 {
-				rule(c.Key(fmt.Sprint("dr", d.ID)), p)
+				rule(p)
 			}
-			ui.Row(c.Key(fmt.Sprint("deck", d.ID))).Height(58).Gap(10).AlignItems(ui.Center).Children(func() {
-				a.thumb(c, d.ID, leaf(d.Name), 32, 9, p)
-				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, leaf(d.Name)).FontSize(15).FontWeight(500).SingleLine()
+			ui.Row().Key(fmt.Sprint("deck", d.ID)).Style(style.Height(58), style.Gap(10), style.Align(style.Center)).Children(func() {
+				a.thumb(d.ID, leaf(d.Name), 32, 9, p)
+				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
+					ui.Text(leaf(d.Name)).Style(style.FontSize(15), style.FontWeight(500), style.SingleLine(true))
 					meta := fmt.Sprintf("%d 词 · 已学 %d", a.totals[d.ID], a.stats[d.ID].Learned)
 					if up := parent(d.Name); up != "" {
 						meta = up + " · " + meta
 					}
-					ui.Text(c, meta).FontSize(12.5).TextColor(p.sub).SingleLine()
+					ui.Text(meta).Style(style.FontSize(12.5), style.TextColor(p.sub), style.SingleLine(true))
 				})
-				del := ui.ButtonBase(c.Key("del")).Height(30).PaddingX(12).Radius(15).Center().TextColor(p.again).
-					Label("删除 " + d.Name)
-				respond(del, p.raised, p.again.Alpha(0.1), 0.95)
-				del.Children(func() { ui.Text(c, "删除").FontSize(13).FontWeight(600) })
-				if del.Clicked() {
+				del := ui.ButtonBase().Key("del").Label("删除 "+d.Name).
+					Style(style.Height(30), style.PaddingX(12), style.Radius(15), centered, style.TextColor(p.again), respond(p.raised, p.again.Alpha(0.1), 0.95))
+				del.Children(func() { ui.Text("删除").Style(style.FontSize(13), style.FontWeight(600)) })
+				del.OnClick(func() {
 					a.confirmDelete(d)
-				}
+				})
 			})
 		}
 	})
-	if primary(c.Key("import-settings"), iconPlus, "导入 Anki 牌组", p).AlignSelf(ui.Center).Margin(18, 0, 0, 0).Clicked() && !a.busy {
-		a.pickPackage()
-	}
+	primary(iconPlus, "导入 Anki 牌组", p).Style(style.AlignSelf(style.Center), style.Margin(18, 0, 0, 0)).OnClick(a.on(func() {
+		if !a.busy {
+			a.pickPackage()
+		}
+	}))
 }
 
-func (a *app) aboutPage(c *ui.Context, p palette) {
-	ui.Column(c).AlignItems(ui.Center).Gap(6).Margin(18, 0, 6, 0).Children(func() {
-		ui.Image(c, logo).Size(76, 76)
-		ui.Text(c, "Flick").FontSize(22).FontWeight(700).Margin(8, 0, 0, 0)
-		ui.Text(c, "版本 0.1.0").FontSize(13).TextColor(p.sub)
+func (a *app) aboutPage(p palette) {
+	ui.Column().Style(style.Align(style.Center), style.Gap(6), style.Margin(18, 0, 6, 0)).Children(func() {
+		ui.Image(logo).Style(size(76))
+		ui.Text("Flick").Style(style.FontSize(22), style.FontWeight(700), style.Margin(8, 0, 0, 0))
+		ui.Text("版本 0.1.0").Style(style.FontSize(13), style.TextColor(p.sub))
 	})
-	group(c, p, "用到了", func() {
+	group(p, "用到了", func() {
 		for i, line := range [][2]string{
 			{"记忆算法", "FSRS-6 · open-spaced-repetition"},
 			{"界面", "MyGo"},
@@ -283,43 +277,54 @@ func (a *app) aboutPage(c *ui.Context, p palette) {
 			{"像素字体", "Pixelify Sans · OFL"},
 		} {
 			if i > 0 {
-				rule(c, p)
+				rule(p)
 			}
-			ui.Row(c.Key(line[0])).Height(48).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				ui.Text(c, line[0]).FontSize(15).FontWeight(500)
-				ui.Text(c, line[1]).FontSize(13).TextColor(p.sub)
+			ui.Row().Key(line[0]).Style(style.Height(48), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+				ui.Text(line[0]).Style(style.FontSize(15), style.FontWeight(500))
+				ui.Text(line[1]).Style(style.FontSize(13), style.TextColor(p.sub))
 			})
 		}
 	})
 }
 
 // group is a titled gray card of rows.
-func group(c *ui.Context, p palette, title string, rows func()) {
-	ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(p.sub).Margin(22, 0, 8, 4)
-	card(c, p).Padding(2, 16).Children(rows)
+func group(p palette, title string, rows func()) {
+	ui.Text(title).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(p.sub), style.Margin(22, 0, 8, 4))
+	card(p).Style(style.Padding(2, 16)).Children(rows)
 }
 
 // rule is the hairline between a group's rows.
-func rule(c *ui.Context, p palette) {
-	ui.Box(c).Height(1).Background(p.line)
+func rule(p palette) {
+	ui.Box().Style(style.Height(1), style.Background(p.line))
 }
 
 // settingRow is a setting's name, a note under it if any, and its control
 // at the end.
-func settingRow(c *ui.Context, p palette, name, note string, control func()) {
+func settingRow(p palette, name, note string, control func()) {
 	h := float32(54)
 	if note != "" {
 		h = 64
 	}
-	ui.Row(c.Key(name)).Height(h).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, name).FontSize(15).FontWeight(500).SingleLine()
+	ui.Row().Key(name).Style(style.Height(h), style.Gap(12), style.Align(style.Center)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(name).Style(style.FontSize(15), style.FontWeight(500), style.SingleLine(true))
 			if note != "" {
-				ui.Text(c, note).FontSize(12).TextColor(p.sub).SingleLine()
+				ui.Text(note).Style(style.FontSize(12), style.TextColor(p.sub), style.SingleLine(true))
 			}
 		})
 		control()
 	})
+}
+
+// saveQuietly stores a setting as save does, from a box being typed in:
+// the views follow it once the page opens again, so as not to be made
+// anew under the typing.
+func (a *app) saveQuietly(key, value string) {
+	if err := a.lib.SetSetting(key, value); err != nil {
+		a.status = "保存设置失败：" + err.Error()
+		return
+	}
+	a.refresh()
 }
 
 // save stores a setting; the figures that depend on it are read again.
@@ -332,39 +337,34 @@ func (a *app) save(key, value string) {
 }
 
 // stepRow is a number setting, changed a step at a time with − and +.
-func (a *app) stepRow(c *ui.Context, p palette, name, key string, lo, hi, step float64, format string) {
+func (a *app) stepRow(p palette, name, key string, lo, hi, step float64, format string) {
 	v, err := strconv.ParseFloat(a.lib.Setting(key), 64)
 	if err != nil {
 		v = lo
 	}
-	settingRow(c, p, name, "", func() {
-		ui.Row(c).Height(34).Radius(17).Background(p.raised).Padding(0, 3).Gap(2).AlignItems(ui.Center).Children(func() {
+	settingRow(p, name, "", func() {
+		ui.Row().Style(style.Height(34), style.Radius(17), style.Background(p.raised), style.Padding(0, 3), style.Gap(2), style.Align(style.Center)).Children(func() {
 			set := func(n float64) {
 				n = math.Min(hi, math.Max(lo, n))
 				if n != v {
 					a.save(key, strconv.FormatFloat(n, 'f', -1, 64))
 				}
 			}
-			if stepButton(c.Key("minus"), iconMinus, "减少"+name, v > lo, p).Clicked() {
-				set(v - step)
-			}
-			ui.Text(c, fmt.Sprintf(format, v)).FontSize(14).FontWeight(600).FontFeatures("tnum").MinWidth(58).TextAlign(ui.Center)
-			if stepButton(c.Key("plus"), iconPlus, "增加"+name, v < hi, p).Clicked() {
-				set(v + step)
-			}
+			stepButton(iconMinus, "减少"+name, v > lo, p).OnClick(a.on(func() { set(v - step) }))
+			ui.Textf(format, v).Style(style.FontSize(14), style.FontWeight(600), style.FontFeatures("tnum"), style.MinWidth(58), style.TextAlign(style.Center))
+			stepButton(iconPlus, "增加"+name, v < hi, p).OnClick(a.on(func() { set(v + step) }))
 		})
 	})
 }
 
-func stepButton(c *ui.Context, s *ui.SVG, label string, enabled bool, p palette) ui.Element {
-	b := ui.ButtonBase(c).Size(28, 28).Radius(14).Center().Label(label).Disabled(!enabled)
+func stepButton(icon *ui.SVG, label string, enabled bool, p palette) ui.Element {
 	col := p.ink
 	if !enabled {
 		col = p.muted
 	}
-	b.TextColor(col)
-	respond(b, ui.Transparent, p.hover, 0.88)
-	b.Children(func() { ui.Icon(c, s).Size(15, 15) })
+	b := ui.ButtonBase().Label(label).Disabled(!enabled).
+		Style(size(28), style.Radius(14), centered, style.TextColor(col), respond(style.Transparent, p.hover, 0.88))
+	b.Children(func() { ui.Icon(icon).Style(size(15)) })
 	return b
 }
 

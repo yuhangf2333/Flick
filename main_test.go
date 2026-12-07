@@ -93,14 +93,14 @@ func TestStudy(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second) // the guide's sheet slides up from below
-	if a.screen != screenStudy || a.card == nil || !a.guide || !tt.HasText("点一下看答案，往哪边滑就是哪个答案") {
+	if a.screen != screenStudy || a.card == nil || !a.guide.Peek() || !tt.HasText("点一下看答案，往哪边滑就是哪个答案") {
 		t.Fatalf("studying: screen %d, card %v, guide %v, texts %q", a.screen, a.card != nil, a.guide, tt.Texts())
 	}
 	if err := tt.Click("知道了，开始刷"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if a.guide || a.lib.Setting(guideSeen) != "1" {
+	if a.guide.Peek() || a.lib.Setting(guideSeen) != "1" {
 		t.Fatalf("guide still open: %v, setting %q", a.guide, a.lib.Setting(guideSeen))
 	}
 
@@ -147,14 +147,14 @@ func TestStudy(t *testing.T) {
 		t.Fatal("no card")
 	}
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for i := 1; i <= 8; i++ {
-		tt.Move(x, y-float32(i)*25)
+		tt.MoveTo(ui.Point{X: x, Y: y - float32(i)*25})
 	}
-	if d, _, _ := swipeAt(a.offset); a.ways()[d] != library.Good && !hasPrefix(tt, "记得 · ") {
+	if d, _, _ := swipeAt(a.offset.Peek()); a.ways()[d] != library.Good && !hasPrefix(tt, "记得 · ") {
 		t.Errorf("while dragging up: offset %v, texts %q", a.offset, tt.Texts())
 	}
-	tt.Release(x, y-200)
+	tt.Release(ui.Point{X: x, Y: y - 200})
 	tt.Advance(2 * time.Second)
 	if a.answered != 1 || a.card == nil || a.card.Card.ID == first || a.flipped {
 		t.Fatalf("after the swipe: answered %d, card %v", a.answered, a.card)
@@ -168,13 +168,13 @@ func TestStudy(t *testing.T) {
 	}
 
 	// A short drag goes back to the middle and answers nothing.
-	tt.Press(x, y)
-	tt.Move(x+20, y)
-	tt.Move(x+40, y)
-	time.Sleep(150 * time.Millisecond)
-	tt.Release(x+40, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 20, Y: y})
+	tt.MoveTo(ui.Point{X: x + 40, Y: y})
+	tt.Advance(150 * time.Millisecond)
+	tt.Release(ui.Point{X: x + 40, Y: y})
 	tt.Advance(2 * time.Second)
-	if a.answered != 1 || a.offset != (ui.Point{}) {
+	if a.answered != 1 || a.offset.Peek() != (ui.Point{}) {
 		t.Fatalf("a short drag answered: %d, offset %v", a.answered, a.offset)
 	}
 
@@ -241,7 +241,7 @@ func TestWordsAndCardPage(t *testing.T) {
 		t.Fatal("no cards to search")
 	}
 	word := all[0].Front
-	a.query = word
+	a.query.Set(word)
 	tt.Frame()
 	if !tt.HasText(word) || !hasPrefix(tt, "1 个") && !hasPrefix(tt, "2 个") && !hasPrefix(tt, "3 个") {
 		t.Errorf("searching %q shows %q", word, tt.Texts())
@@ -250,7 +250,7 @@ func TestWordsAndCardPage(t *testing.T) {
 	if !ok {
 		t.Fatalf("no row for %q: %q", word, tt.Texts())
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Advance(time.Second)
 	if !strings.HasPrefix(a.nav.Path(), "/card/") || !tt.HasText("复习记录") || !tt.HasText("现在还记得的可能") {
 		t.Fatalf("card page: path %q, texts %q", a.nav.Path(), tt.Texts())
@@ -266,7 +266,8 @@ func TestWordsAndCardPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	a.query = ""
+	a.query.Set("")
+	tt.Frame()
 	if err := tt.Click("收藏"); err != nil { // the chip
 		t.Fatal(err)
 	}
@@ -517,7 +518,7 @@ func TestScreenshots(t *testing.T) {
 	if err := tt.Click("统计页"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Scroll(210, 600, 0, 900)
+	tt.Scroll(ui.Point{X: 210, Y: 600}, 0, 900)
 	settle(tt)
 	save(tt, "1c-stats-more.png")
 	if err := tt.Click("词库页"); err != nil {
@@ -526,6 +527,7 @@ func TestScreenshots(t *testing.T) {
 	settle(tt)
 	if e := a.lib.Search(library.Query{}); len(e) > 0 {
 		a.openCard(e[0].Card.ID)
+		a.bump()
 		settle(tt)
 		save(tt, "1e-card.png")
 		a.nav.Back()
@@ -548,17 +550,17 @@ func TestScreenshots(t *testing.T) {
 	save(tt, "3-front.png")
 	// Tap the card near its top: its middle may hold a sound's button.
 	r, _ := tt.Find("卡片")
-	tt.ClickAt(r.X+r.W/2, r.Y+24)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + 24})
 	tt.Advance(time.Second)
 	save(tt, "4-back.png")
 	// Held mid-swipe, up: the card shows the rating it points at.
 	x, y := r.X+r.W/2, r.Y+24
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for i := 1; i <= 4; i++ {
-		tt.Move(x-8, y-float32(i)*24)
+		tt.MoveTo(ui.Point{X: x - 8, Y: y - float32(i)*24})
 	}
 	save(tt, "5-drag-up.png")
-	tt.Release(x-8, y-96)
+	tt.Release(ui.Point{X: x - 8, Y: y - 96})
 	settle(tt)
 
 	// The card and home again, in dark mode.
@@ -566,6 +568,7 @@ func TestScreenshots(t *testing.T) {
 	settle(tt)
 	save(tt, "6-dark-card.png")
 	a.back()
+	a.bump()
 	settle(tt)
 	save(tt, "7-dark-home.png")
 
@@ -590,7 +593,9 @@ func TestScreenshots(t *testing.T) {
 		a.lib.SetStarred(e.Card.ID, true)
 	}
 	a.changed()
+	a.bump()
 	a.startCram()
+	a.bump()
 	settle(phone)
 	save(phone, "p5-cram.png")
 	for range 3 {
@@ -600,11 +605,13 @@ func TestScreenshots(t *testing.T) {
 	settle(phone)
 	save(phone, "p6-done.png")
 	a.back()
+	a.bump()
 	settle(phone)
 
 	// The guide, caught as its card is tapped and as it is swiped up and
 	// left; and the swipe settings.
 	a.openGuide()
+	a.bump()
 	phone.Frame()
 	phone.Advance(900 * time.Millisecond)
 	save(phone, "p7-guide-tap.png")
@@ -613,6 +620,7 @@ func TestScreenshots(t *testing.T) {
 	phone.Advance(demoSwipe)
 	save(phone, "p9-guide-left.png")
 	a.closeGuide()
+	a.bump()
 	settle(phone)
 	if err := phone.Click("设置页"); err != nil {
 		t.Fatal(err)
@@ -653,7 +661,7 @@ func TestScreenshots(t *testing.T) {
 	}
 	settle(fp)
 	if r, ok := fp.Find("按你的记录调整"); ok {
-		fp.Scroll(196, 500, 0, r.Y-130)
+		fp.Scroll(ui.Point{X: 196, Y: 500}, 0, r.Y-130)
 	}
 	settle(fp)
 	save(fp, "p15-fit-ready.png")
@@ -674,7 +682,7 @@ func TestScreenshots(t *testing.T) {
 		}
 		settle(fp)
 		save(fp, "p18-fit-used.png")
-		fp.Scroll(196, 400, 0, -2000)
+		fp.Scroll(ui.Point{X: 196, Y: 400}, 0, -2000)
 		settle(fp)
 		save(fp, "p19-memory-fitted.png")
 	}
@@ -840,11 +848,11 @@ func TestStudyLock(t *testing.T) {
 		t.Fatal("no card")
 	}
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for i := 1; i <= 8; i++ {
-		tt.Move(x, y-float32(i)*25)
+		tt.MoveTo(ui.Point{X: x, Y: y - float32(i)*25})
 	}
-	tt.Release(x, y-200)
+	tt.Release(ui.Point{X: x, Y: y - 200})
 	tt.Advance(2 * time.Second)
 	if a.answered != 0 || a.card == nil || a.card.Card.ID != first {
 		t.Fatalf("locked, the card was answered: answered %d", a.answered)
@@ -898,8 +906,8 @@ func TestAlgorithmSettings(t *testing.T) {
 		t.Fatal("no 新词步骤 row")
 	}
 	x, y := float32(420-pagePad-60), r.Y+r.H/2
-	tt.Press(x, y)
-	tt.Release(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.Release(ui.Point{X: x, Y: y})
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("2分钟 15分钟")
@@ -1015,7 +1023,7 @@ func TestWordListBuildsVisibleRows(t *testing.T) {
 	if !tt.HasText("word000") || tt.HasText("word200") || !hasPrefix(tt, "308 个") {
 		t.Fatalf("words tab shows %q", tt.Texts())
 	}
-	tt.Scroll(210, 600, 0, 4000)
+	tt.Scroll(ui.Point{X: 210, Y: 600}, 0, 4000)
 	tt.Advance(time.Second)
 	if tt.HasText("word000") {
 		t.Fatalf("scrolled list still shows its first row")
