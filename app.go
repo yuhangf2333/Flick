@@ -545,9 +545,23 @@ func (a *app) suspendCurrent(c *ui.Context) {
 		return
 	}
 	a.changed()
+	// Going through the starred words, the card leaves the pile, which
+	// would otherwise show it again at once.
+	cram := a.cramMode && len(a.cram) > 0 && a.cram[0] == id
+	if cram {
+		a.cram = a.cram[1:]
+		a.cramTotal--
+	}
 	c.ToastAction("这张暂停了，不会再出现", "撤销", func() {
 		a.lib.SetSuspended(id, false)
 		a.changed()
+		if a.screen != screenStudy {
+			return // left meanwhile: nothing to show again
+		}
+		if cram && a.cramMode {
+			a.cram = append([]int64{id}, a.cram...)
+			a.cramTotal++
+		}
 		a.loadCard()
 	})
 	a.loadCard()

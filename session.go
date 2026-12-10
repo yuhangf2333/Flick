@@ -90,6 +90,7 @@ func (a *app) startCram() {
 	a.session = session{started: time.Now()}
 	a.answered = 0
 	a.guide, a.guideStart = a.lib.Setting(guideSeen) != "1", time.Time{}
+	a.locked = a.lib.Setting(settingLock) == "1"
 	if a.nav.Path() != "/study" {
 		a.nav.Push("/study")
 	}

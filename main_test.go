@@ -1043,3 +1043,34 @@ func saveShot(t *testing.T, tt *ui.Tester, name string) {
 	defer f.Close()
 	png.Encode(f, tt.Image())
 }
+
+// 暂停这张 while going through the starred words takes the card out of the
+// pile, and the pile opens locked if the study page was left locked.
+func TestCramSuspendAndLock(t *testing.T) {
+	a := sampleApp(t, "internal/anki/testdata/sample.apkg")
+	a.lib.SetSetting(guideSeen, "1")
+	a.lib.SetSetting(settingLock, "1")
+	all := a.lib.Search(library.Query{})
+	for _, e := range all[:2] {
+		a.lib.SetStarred(e.Card.ID, true)
+	}
+	a.changed()
+	tt := ui.NewTester(a.view, 420, 900)
+	a.startCram()
+	tt.Advance(time.Second)
+	if !a.locked {
+		t.Fatal("the starred words opened unlocked, though the lock was on")
+	}
+	first := a.card.Card.ID
+	if err := tt.Click("更多"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	if err := tt.Click("暂停这张（不再出现）"); err != nil {
+		t.Fatalf("%v (%q)", err, tt.Texts())
+	}
+	tt.Advance(time.Second)
+	if a.card == nil || a.card.Card.ID == first || a.cramTotal != 1 || len(a.cram) != 1 {
+		t.Fatalf("after 暂停: card %v (first %d), total %d, pile %v", a.card, first, a.cramTotal, a.cram)
+	}
+}
