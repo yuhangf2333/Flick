@@ -74,6 +74,9 @@ type app struct {
 	hours []library.Activity
 	// forecast is how many cards come back on each of the next 7 days.
 	forecast []int
+	// day is the study day the figures were read on: a new one reads them
+	// all again (newDay).
+	day time.Time
 	// doneAll is today's figures under the session's summary, read once
 	// for doneFor-1 answers rather than on every frame of its counters.
 	doneAll library.StudyStats
@@ -210,6 +213,10 @@ func (a *app) refreshDecks(only func(library.Deck) bool) {
 		return
 	}
 	now := time.Now()
+	if day := a.lib.StudyDay(now); !day.Equal(a.day) {
+		// A new day: every deck's figures are yesterday's.
+		a.day, only = day, nil
+	}
 	for _, d := range a.lib.Decks {
 		if only != nil && !only(d) {
 			if _, ok := a.stats[d.ID]; ok {
@@ -227,6 +234,19 @@ func (a *app) refreshDecks(only func(library.Deck) bool) {
 	a.hours = a.lib.Hours(nil, now)
 	a.forecast = a.lib.Forecast(nil, now, 7)
 	a.warmSearch()
+}
+
+// newDay reads the figures again once a new study day has begun: a phone
+// keeps the app open in the background overnight, and the morning would
+// otherwise show yesterday's 今天的都刷完了 with nothing to start. A
+// session that runs into the new day reads them as it ends.
+func (a *app) newDay() {
+	if a.lib == nil || a.busy || a.screen == screenStudy {
+		return
+	}
+	if !a.lib.StudyDay(time.Now()).Equal(a.day) {
+		a.refresh()
+	}
 }
 
 // Importing
@@ -567,8 +587,11 @@ func (a *app) suspendCurrent(c *ui.Context) {
 	a.loadCard()
 }
 
+// undo takes back this session's last answer. With none, it does nothing:
+// the library's last answer is then one from an earlier session, maybe of
+// another deck, which would change out of sight.
 func (a *app) undo() {
-	if a.lib == nil || a.cramMode {
+	if a.lib == nil || a.cramMode || a.answered == 0 {
 		return
 	}
 	if _, ok, err := a.lib.Undo(); err != nil {

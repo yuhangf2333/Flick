@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -64,6 +65,16 @@ func main() {
 			a.importFile(p)
 		}
 		a.pending = nil
+		// A new study day, as after a night in the background, reads the
+		// figures again.
+		mygo.App.OnDidBecomeActive(func() { a.win.Update(a.newDay) })
+		go func() {
+			for range time.Tick(time.Minute) {
+				if mygo.App.IsActive() {
+					a.win.Update(a.newDay)
+				}
+			}
+		}()
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

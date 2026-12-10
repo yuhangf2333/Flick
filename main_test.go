@@ -1074,3 +1074,45 @@ func TestCramSuspendAndLock(t *testing.T) {
 		t.Fatalf("after 暂停: card %v (first %d), total %d, pile %v", a.card, first, a.cramTotal, a.cram)
 	}
 }
+
+// The home page's figures are read again once a new study day begins, as
+// when the app comes back to the front in the morning.
+func TestNewDayRefreshes(t *testing.T) {
+	a := sampleApp(t, "internal/anki/testdata/sample.apkg")
+	if a.day.IsZero() {
+		t.Fatal("refresh did not note the day")
+	}
+	d := a.lib.Decks[0]
+	a.dues[d.ID] = library.QueueCounts{} // as read yesterday, all done
+	a.newDay()
+	if a.dues[d.ID].Total() != 0 {
+		t.Fatal("read again on the same day")
+	}
+	a.day = a.day.AddDate(0, 0, -1)
+	a.newDay()
+	if a.dues[d.ID].Total() == 0 {
+		t.Fatal("a new day left yesterday's figures")
+	}
+}
+
+// 撤销 at the start of a session leaves the earlier sessions' answers.
+func TestUndoKeepsEarlierSessions(t *testing.T) {
+	a := sampleApp(t, "internal/anki/testdata/sample.apkg")
+	a.lib.SetSetting(guideSeen, "1")
+	tt := ui.NewTester(a.view, 420, 800)
+	a.openDeck(a.lib.Decks[0])
+	tt.Advance(time.Second)
+	tt.Key(0, ui.KeyUp)
+	tt.Advance(2 * time.Second)
+	if a.answered != 1 {
+		t.Fatalf("answered %d", a.answered)
+	}
+	a.back()
+	tt.Advance(time.Second)
+	a.openDeck(a.lib.Decks[0])
+	tt.Advance(time.Second)
+	a.undo()
+	if d := a.lib.Days(nil, time.Now(), 1)[0]; d.Answered != 1 {
+		t.Fatalf("undo at the start of a session took back an earlier answer: %d answered today", d.Answered)
+	}
+}

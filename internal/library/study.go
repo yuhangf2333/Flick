@@ -336,6 +336,14 @@ func parseRollover(value string) (int, bool) {
 	return int(hour), err == nil && hour < 24
 }
 
+// StudyDay is the study day now falls on, which starts at the
+// day_rollover_hour setting rather than at midnight.
+func (l *Library) StudyDay(now time.Time) time.Time {
+	l.studyMu.RLock()
+	defer l.studyMu.RUnlock()
+	return studyDate(now, l.rolloverHour())
+}
+
 func (l *Library) rolloverHour() int {
 	if hour, ok := parseRollover(l.settings["day_rollover_hour"]); ok {
 		return hour
